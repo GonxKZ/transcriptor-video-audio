@@ -2,7 +2,7 @@
 Settings dialog for configuring transcription parameters.
 """
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QDialog,
     QWidget,
     QVBoxLayout,

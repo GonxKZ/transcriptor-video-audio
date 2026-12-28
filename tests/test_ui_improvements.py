@@ -7,7 +7,7 @@ import os
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "src"))
 
-from PyQt6.QtWidgets import QApplication
+from PySide6.QtWidgets import QApplication
 from transcriptor.ui.main_window import MainWindow
 from transcriptor.ui.fluent_design import FluentDesignSystem
 

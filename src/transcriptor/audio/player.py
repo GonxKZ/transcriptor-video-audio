@@ -2,16 +2,16 @@
 Audio playback engine using QMediaPlayer.
 """
 
-from PyQt6.QtCore import QObject, pyqtSignal, QUrl
-from PyQt6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PySide6.QtCore import QObject, Signal, QUrl
+from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
 
 
 class AudioPlayer(QObject):
     """Wraps QMediaPlayer for audio playback control."""
 
-    position_changed = pyqtSignal(int)  # Emits position in milliseconds
-    duration_changed = pyqtSignal(int)  # Emits duration in milliseconds
-    state_changed = pyqtSignal(QMediaPlayer.PlaybackState)
+    position_changed = Signal(int)  # Emits position in milliseconds
+    duration_changed = Signal(int)  # Emits duration in milliseconds
+    state_changed = Signal(QMediaPlayer.PlaybackState)
 
     def __init__(self, parent=None):
         super().__init__(parent)

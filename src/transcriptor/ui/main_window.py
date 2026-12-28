@@ -5,7 +5,7 @@ Main window for the Transcriptor application with modern Fluent/WinUI design.
 import os
 import sys
 from pathlib import Path
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
     QVBoxLayout,
@@ -23,8 +23,8 @@ from PyQt6.QtWidgets import (
     QMessageBox,
     QApplication,
 )
-from PyQt6.QtGui import QAction, QIcon, QPalette, QColor, QFont
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer, QSize
+from PySide6.QtGui import QAction, QIcon, QPalette, QColor, QFont
+from PySide6.QtCore import Qt, Signal, QTimer, QSize
 from ..audio.preprocessor import AudioPreprocessor
 from ..utils.config import ConfigManager
 from .tour import TourManager, ContextualHelp
@@ -255,7 +255,7 @@ class ThemeManager:
 class ProjectArea(QWidget):
     """Project area showing file queue and project status with Fluent Design."""
 
-    file_added = pyqtSignal(str)
+    file_added = Signal(str)
 
     def __init__(self):
         super().__init__()
@@ -481,8 +481,8 @@ class ProcessPanel(QWidget):
 class MainWindow(QMainWindow):
     """Main application window with modern Fluent/WinUI design."""
 
-    progress_updated = pyqtSignal(ProcessingState)
-    processing_finished = pyqtSignal(object)
+    progress_updated = Signal(ProcessingState)
+    processing_finished = Signal(object)
 
     def __init__(self):
         super().__init__()
@@ -869,7 +869,7 @@ class MainWindow(QMainWindow):
             "About Transcriptor",
             (
                 "Transcriptor de Video/Audio\n\n"
-                "A high-fidelity transcription application using Whisper, PyQt6, and modern AI techniques.\n\n"
+                "A high-fidelity transcription application using Whisper, PySide6, and modern AI techniques.\n\n"
                 "Features:\n"
                 "• Local processing with Whisper Large v3\n"
                 "• Word-level alignment with WhisperX\n"

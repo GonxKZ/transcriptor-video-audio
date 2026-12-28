@@ -4,15 +4,15 @@ Waveform display widget using pyqtgraph for efficient audio visualization.
 
 import numpy as np
 import soundfile as sf
-from PyQt6.QtWidgets import QWidget, QVBoxLayout
-from PyQt6.QtCore import pyqtSignal
+from PySide6.QtWidgets import QWidget, QVBoxLayout
+from PySide6.QtCore import Signal
 import pyqtgraph as pg
 
 
 class WaveformWidget(QWidget):
     """A widget to display and interact with an audio waveform."""
 
-    position_clicked = pyqtSignal(float)  # Emits position in seconds
+    position_clicked = Signal(float)  # Emits position in seconds
 
     def __init__(self, parent=None):
         super().__init__(parent)

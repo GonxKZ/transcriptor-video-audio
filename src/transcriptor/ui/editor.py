@@ -8,7 +8,7 @@ import os
 
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
@@ -24,8 +24,8 @@ from PyQt6.QtWidgets import (
     QMenu,
     QApplication,
 )
-from PyQt6.QtGui import QTextCursor, QColor, QTextCharFormat, QAction, QFont
-from PyQt6.QtCore import Qt, pyqtSignal, QTimer
+from PySide6.QtGui import QTextCursor, QColor, QTextCharFormat, QAction, QFont
+from PySide6.QtCore import Qt, Signal, QTimer
 from .fluent_design import FluentDesignSystem
 from typing import List, Dict, Optional
 from dataclasses import dataclass
@@ -59,9 +59,9 @@ class TranscriptionEditor(QWidget):
     """Advanced transcription editor with WYSIWYG functionality."""
 
     # Signals
-    word_selected = pyqtSignal(float, float)  # start_time, end_time
-    segment_selected = pyqtSignal(int)  # segment_id
-    text_changed = pyqtSignal()
+    word_selected = Signal(float, float)  # start_time, end_time
+    segment_selected = Signal(int)  # segment_id
+    text_changed = Signal()
 
     def __init__(self):
         super().__init__()

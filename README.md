@@ -1,6 +1,6 @@
 # Transcriptor de Video/Audio
 
-Una aplicación nativa para Windows hecha con Python 3.13 y PyQt6 que transcribe vídeos o audios de cualquier tamaño con máxima fidelidad, procesando localmente sin costes de licencia.
+Una aplicación nativa para Windows hecha con Python 3.13 y PySide6 que transcribe vídeos o audios de cualquier tamaño con máxima fidelidad, procesando localmente sin costes de licencia.
 
 ## Características Principales
 
@@ -9,7 +9,7 @@ Una aplicación nativa para Windows hecha con Python 3.13 y PyQt6 que transcribe
 - Diarización opcional con pyannote.audio
 - Preprocesamiento de audio con FFmpeg (normalización EBU R128)
 - Supresor de ruido opcional con RNNoise
-- Interfaz moderna PyQt6 con tours guiados
+- Interfaz moderna PySide6 con tours guiados
 - Editor de subtítulos con sincronización milimétrica
 - Exportación a SRT, VTT, JSON, TSV
 - Backend dual: CUDA y ONNX Runtime con DirectML
@@ -19,7 +19,7 @@ Una aplicación nativa para Windows hecha con Python 3.13 y PyQt6 que transcribe
 
 - **Reconocimiento de voz**: faster-whisper (CTranslate2) + WhisperX + pyannote.audio
 - **Preprocesamiento**: FFmpeg + RNNoise
-- **Interfaz**: PyQt6 (Fluent/WinUI)
+- **Interfaz**: PySide6 (Fluent/WinUI)
 - **Empaquetado**: PyInstaller + Inno Setup
 - **Pruebas**: pytest + pytest-qt + JiWER
 - **CI/CD**: GitHub Actions
@@ -63,3 +63,7 @@ pytest
 # Empaquetado
 pyinstaller transcriptor.spec
 ```
+
+## Licencia
+
+El código se publica con licencia MIT (`LICENSE`): Copyright (c) 2025 Gonzalo García Lama. La interfaz usa Qt a través de PySide6, que tiene licencia LGPLv3.

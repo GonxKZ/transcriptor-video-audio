@@ -3,8 +3,8 @@ Fluent Design System for Transcriptor application.
 Contains color schemes, typography, and visual elements following Windows 11 Fluent Design principles.
 """
 
-from PyQt6.QtGui import QColor, QFont
-from PyQt6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont
+from PySide6.QtCore import Qt
 
 
 class FluentDesignSystem:

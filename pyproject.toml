@@ -1,10 +1,14 @@
 [project]
 name = "transcriptor-video-audio"
 version = "0.1.0"
-description = "Aplicación de transcripción de video y audio con Whisper y PyQt6."
+description = "Aplicación de transcripción de video y audio con Whisper y PySide6."
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Gonzalo García Lama" }]
 requires-python = ">=3.12"
 dependencies = [
-    "PyQt6>=6.8",
+    "PySide6-Essentials>=6.8,<7",
+    "PySide6-Addons>=6.8,<7",
     "faster-whisper",
     "torch",
     "ffmpeg-python",
@@ -27,7 +31,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]

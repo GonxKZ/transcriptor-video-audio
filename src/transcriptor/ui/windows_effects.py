@@ -1,5 +1,5 @@
 """
-Windows 11 Fluent Design effects for PyQt6 applications.
+Windows 11 Fluent Design effects for PySide6 applications.
 Implements Mica and Acrylic materials using Windows APIs.
 """
 
@@ -109,15 +109,15 @@ else:
 
 
 class WindowsFluentEffects:
-    """Windows 11 Fluent Design effects for PyQt6 applications."""
+    """Windows 11 Fluent Design effects for PySide6 applications."""
 
     @staticmethod
     def apply_mica_effect(window):
         """
-        Apply Mica material effect to a PyQt6 window.
+        Apply Mica material effect to a PySide6 window.
 
         Args:
-            window: PyQt6 QMainWindow or QWidget
+            window: PySide6 QMainWindow or QWidget
 
         Returns:
             True if effect was applied, False otherwise

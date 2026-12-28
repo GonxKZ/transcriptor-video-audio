@@ -8,7 +8,7 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", ".."))
 
-from PyQt6.QtWidgets import (
+from PySide6.QtWidgets import (
     QWidget,
     QVBoxLayout,
     QHBoxLayout,
@@ -19,16 +19,16 @@ from PyQt6.QtWidgets import (
     QSpacerItem,
     QSizePolicy,
 )
-from PyQt6.QtGui import QPalette, QColor, QPainter, QPen, QFont
-from PyQt6.QtCore import (
+from PySide6.QtGui import QPalette, QColor, QPainter, QPen, QFont
+from PySide6.QtCore import (
     Qt,
-    pyqtSignal,
+    Signal,
     QRect,
     QPoint,
     QTimer,
     QEasingCurve,
     QPropertyAnimation,
-    pyqtProperty,
+    Property,
 )
 from .fluent_design import FluentDesignSystem
 
@@ -36,7 +36,7 @@ from .fluent_design import FluentDesignSystem
 class CoachMark(QWidget):
     """A coach mark that highlights a specific area of the UI with an overlay."""
 
-    finished = pyqtSignal()
+    finished = Signal()
 
     def __init__(self, target_widget, title, description, parent=None):
         super().__init__(parent)
@@ -230,9 +230,10 @@ class CoachMark(QWidget):
 
         # Add subtle entrance animation for content
         if self.content_widget:
-            self.content_widget.setGraphicsEffect(QGraphicsOpacityEffect())
-            content_effect = self.content_widget.graphicsEffect()
+            # Without a parent, PySide6 destroys the effect as soon as this call ends
+            content_effect = QGraphicsOpacityEffect(self.content_widget)
             content_effect.setOpacity(0)
+            self.content_widget.setGraphicsEffect(content_effect)
 
             # Content fade in
             self.content_fade_animation = QPropertyAnimation(content_effect, b"opacity")

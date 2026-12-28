@@ -3,7 +3,7 @@
 
 #define MyAppName "Transcriptor"
 #define MyAppVersion "0.1.0"
-#define MyAppPublisher "Transcriptor Team"
+#define MyAppPublisher "Gonzalo García Lama"
 #define MyAppURL "https://github.com/yourusername/transcriptor-video-audio"
 #define MyAppExeName "transcriptor.exe"
 
@@ -21,6 +21,7 @@ AppUpdatesURL={#MyAppURL}
 
 DefaultDirName={autopf}\{#MyAppName}
 DisableProgramGroupPage=yes
+AppCopyright=Copyright (c) 2025 {#MyAppPublisher}. MIT License.
 LicenseFile=LICENSE
 ; Remove the following line to run in administrative install mode (install for all users.)
 PrivilegesRequired=lowest
