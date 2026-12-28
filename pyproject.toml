@@ -60,6 +60,8 @@ dev = [
     "pytest-qt",
     "ruff",
 ]
+# What security.yml runs. It does not need the application
+security = ["pip-audit", "zizmor"]
 
 [build-system]
 requires = ["setuptools>=77.0.3"]

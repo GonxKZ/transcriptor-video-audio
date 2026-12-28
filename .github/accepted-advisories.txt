@@ -1,0 +1,34 @@
+# Published advisories that the Security workflow lets pass until the date.
+#
+# None of them can be fixed yet: whisperx 3.8.6, the newest, accepts neither torch 2.9
+# nor the huggingface-hub that transformers 5 needs, and pillow has no version with the
+# fix. When a date passes, the check fails again. Before you write another date, see
+# whether there is a newer whisperx and whether the reason still holds.
+#
+# Advisory        Until       Why it does not affect the application
+
+# Somebody would have to run code of their own on the computer to call this in torch
+PYSEC-2025-193    2027-03-31  unpack_sequence with crafted arguments
+PYSEC-2025-194    2027-03-31  jit.script on a crafted script
+PYSEC-2025-195    2027-03-31  lstm_cell with crafted arguments
+PYSEC-2025-203    2027-03-31  linalg.lu followed by a slice
+PYSEC-2025-204    2027-03-31  rot90 together with randn_like
+PYSEC-2025-206    2027-03-31  nan_to_num on certain numbers
+
+# Somebody would have to change the models, and the names of the ones that are used
+# are written in the code
+PYSEC-2026-139    2027-03-31  torch: opening a crafted .pt2 file
+PYSEC-2026-1856   2027-03-31  torch: opening a crafted checkpoint
+PYSEC-2026-2286   2027-03-31  torch: the same as PYSEC-2026-1856
+PYSEC-2026-2289   2027-03-31  transformers: opening a model with a crafted config.json
+
+# Parts of transformers that the application does not use
+PYSEC-2025-217    2027-03-31  converting X-CLIP models
+PYSEC-2026-2288   2027-03-31  the Trainer class
+PYSEC-2026-2290   2027-03-31  the LightGlue models
+PYSEC-2026-3929   2027-03-31  save_pretrained
+PYSEC-2026-4174   2027-03-31  load_custom_generate
+CVE-2026-145808   2027-03-31  transformers serve
+
+# pillow is there for matplotlib, and the application opens no images
+CVE-2026-137940   2027-03-31  ImageMath on a crafted TIFF
