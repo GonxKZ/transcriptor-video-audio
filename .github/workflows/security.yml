@@ -1,0 +1,126 @@
+name: Security
+
+on:
+  workflow_call:
+  workflow_dispatch:
+  # New advisories appear although nothing changes here
+  schedule:
+    - cron: "23 5 * * 1"
+
+permissions:
+  contents: read
+
+# The default is bash too, but without pipefail: a step would go on when what fails
+# comes before a pipe
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_VERSION: "0.14.0"
+
+jobs:
+  secrets:
+    name: Secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Look for secrets in the whole history
+        env:
+          GITLEAKS: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+        run: docker run --rm --volume "$PWD:/repo:ro" "$GITLEAKS" git --no-banner --redact /repo
+
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      # PyPI does not know the torch 2.8.0+cpu of the lock, and pip-audit would skip it
+      - name: Look for published advisories
+        run: |
+          uv export --locked --all-groups --no-emit-project --no-hashes --quiet |
+            sed 's/+cpu//' > "$RUNNER_TEMP/requirements.txt"
+          today="$(date +%F)"
+          awk -v today="$today" \
+            '/^[A-Z]/ && $2 >= today { print "--ignore-vuln", $1 }' \
+            .github/accepted-advisories.txt |
+            xargs uv run --locked --only-group security pip-audit --strict \
+              --no-deps --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
+
+  licences:
+    name: Licences (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each one installs some packages that the other does not
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - name: Look for licences that nobody has accepted
+        run: uv run --locked --all-extras --all-groups python tools/licences.py
+
+  workflows:
+    name: Workflows
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - run: uv run --locked --only-group security zizmor .github
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Run actionlint
+        env:
+          ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+          # Not even bash with pipefail sees what fails inside the "$(...)" of another command
+          SHELLCHECK_OPTS: --enable=check-extra-masked-returns
+        run: |
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo \
+            --env SHELLCHECK_OPTS "$ACTIONLINT" -color
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:${{ matrix.language }}

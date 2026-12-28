@@ -1,0 +1,76 @@
+# The licences that the dependencies may have, each one as the packages write it. The
+# Security workflow fails with any other: before you add a name, read the licence and see
+# whether it can go with a program under the MIT.
+
+accepted = [
+    # At most, they ask to keep their notices
+    "0BSD",
+    "Apache 2.0",
+    "Apache Software License",
+    "Apache-2.0",
+    "BSD",
+    "BSD 3-Clause License",
+    "BSD License",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "CC0-1.0",
+    "CNRI-Python",
+    "MIT",
+    "MIT License",
+    "MIT-0",
+    "MIT-CMU",
+    "PSF-2.0",
+    "Python Software Foundation License",
+    "The MIT License",
+    "Zlib",
+    # Whoever changes one of its files has to publish it, and here nobody does
+    "MPL-2.0",
+    "Mozilla Public License 2.0 (MPL 2.0)",
+]
+
+# What needs a reason of its own. "declares" is what the package says today: when it says
+# something else, the check fails and the reason has to be read again.
+
+[[exceptions]]
+packages = ["pyinstaller"]
+declares = ["GNU General Public License v2 (GPLv2)"]
+reason = """
+A tool that builds the executable. The parts of it that go inside have an exception that
+allows any licence for the whole."""
+
+[[exceptions]]
+packages = ["pyinstaller-hooks-contrib"]
+declares = ["Apache Software License", "GNU General Public License v2 (GPLv2)"]
+reason = """
+Instructions for PyInstaller. Only the runtime hooks go inside the executable, and those
+are the ones under the Apache licence."""
+
+[[exceptions]]
+packages = ["pyside6-addons", "pyside6-essentials", "shiboken6"]
+declares = ["GPL-2.0-only", "GPL-3.0-only", "LGPL-3.0-only"]
+reason = """
+The application uses Qt under the LGPL, as libraries apart that anybody can replace. A few
+modules, such as the virtual keyboard, are only under the GPL. The application does not
+use them, and an executable has to leave them out."""
+
+# From here on, the declared licence is an accepted one, but the wheel carries libraries
+# of others under a different one and its metadata does not say so
+
+[[exceptions]]
+packages = ["av"]
+declares = ["BSD-3-Clause"]
+reason = """
+It carries libx264 and libx265, which are under the GPL. Nobody distributes them with the
+application: uv downloads them from PyPI. An executable needs an av built without them."""
+
+[[exceptions]]
+packages = ["soundfile"]
+declares = ["BSD License"]
+reason = """
+It carries libsndfile, which is under the LGPL: a library apart that anybody can replace."""
+
+[[exceptions]]
+packages = ["setuptools"]
+declares = ["MIT"]
+reason = """
+It carries autocommand, which is under the LGPL. The application does not use it."""

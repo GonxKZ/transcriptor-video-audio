@@ -1,0 +1,34 @@
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    # A malicious version is usually found out in its first days
+    cooldown:
+      default-days: 7
+    groups:
+      python:
+        update-types: [minor, patch]
+    ignore:
+      # faster-whisper 1.2.1 cannot open any file with PyAV 19. Its main branch already
+      # can: when that is published, remove this and the limit of pyproject.toml
+      - dependency-name: av
+        versions: [">=19"]
+    commit-message:
+      prefix: build
+      include: scope
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+      include: scope

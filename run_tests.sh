@@ -6,8 +6,7 @@ echo "Running Transcriptor tests..."
 # Activate virtual environment
 source .venv/bin/activate
 
-# Run basic tests
-echo "Running basic tests..."
-python -m pytest tests/test_basic.py -v
+# Run the tests
+python -m pytest -v
 
 echo "Tests completed."

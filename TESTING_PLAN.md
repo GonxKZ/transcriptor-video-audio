@@ -1,3 +1,5 @@
+> Este documento es de septiembre de 2025 y cuenta lo que se quería hacer, no lo que hace el programa. Eso lo dice el [README](README.md).
+
 # Comprehensive Testing Plan
 
 ## Unit Tests

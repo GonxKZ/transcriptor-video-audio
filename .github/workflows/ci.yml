@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+# The default is bash too, but without pipefail: a step would go on when what fails
+# comes before a pipe
+defaults:
+  run:
+    shell: bash
+
+env:
+  UV_VERSION: "0.14.0"
+
+jobs:
+  check:
+    name: Format, lint and types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.12"
+      - run: uv sync --locked
+      - run: uv run ruff format --check .
+      - run: uv run ruff check .
+      - run: uv run pyright
+
+  test:
+    name: Tests (${{ matrix.os }}, Python ${{ matrix.python }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: "3.12"
+          - os: ubuntu-24.04
+            python: "3.13"
+          - os: windows-2025
+            python: "3.13"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg and the libraries that Qt expects
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg \
+            libdbus-1-3 libegl1 libfontconfig1 libfreetype6 libgl1 \
+            libglib2.0-0t64 libgssapi-krb5-2 libpulse0 libva-drm2 libxkbcommon0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: ${{ matrix.python }}
+      - run: uv sync --locked
+      # The Windows runners have a desktop, so there the window opens for real
+      - run: uv run pytest
+        env:
+          QT_QPA_PLATFORM: ${{ runner.os == 'Windows' && 'windows' || 'offscreen' }}
+      - name: The tests leave nothing behind
+        run: |
+          test ! -e ~/.transcriptor
+          left="$(git status --porcelain)"
+          test -z "$left"
+
+  wheel:
+    name: Wheel (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+          python-version: "3.13"
+      - run: uv build
+      # The wheel cannot carry the [tool.uv.sources] of the project. Without the last
+      # option, Linux gets the torch for CUDA
+      - name: Install the wheel in an empty environment
+        run: |
+          uv venv "$RUNNER_TEMP/empty"
+          uv pip install --python "$RUNNER_TEMP/empty" dist/*.whl --torch-backend cpu
+      # On Windows, the command is a window program: it prints nothing, and only
+      # another program can wait for it and see how it ends
+      - name: Start it from another folder
+        env:
+          START_THE_COMMAND: |
+            import shutil, subprocess, sys
+            from pathlib import Path
+
+            command = shutil.which("transcriptor", path=str(Path(sys.executable).parent))
+            sys.exit(subprocess.call([command, "--version"]))
+        run: |
+          version="$(uv version --short)"
+          python="$(uv python find "$RUNNER_TEMP/empty")"
+          cd "$RUNNER_TEMP"
+          "$python" -m transcriptor --version | grep --fixed-strings "transcriptor $version"
+          "$python" -c "$START_THE_COMMAND"
+
+  security:
+    name: Security
+    permissions:
+      contents: read
+      security-events: write # For CodeQL to publish what it finds
+    # GitHub prefers $/ to ./ since July 2026, but actionlint 1.7.12 rejects it
+    uses: ./.github/workflows/security.yml # zizmor: ignore[self-repository]
+
+  # The only check that the main branch asks for
+  required:
+    name: required
+    if: always()
+    needs: [check, test, wheel, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Fail unless every job has succeeded
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for result in $RESULTS; do
+            test "$result" = success
+          done

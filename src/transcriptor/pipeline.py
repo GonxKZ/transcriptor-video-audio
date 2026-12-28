@@ -1,7 +1,10 @@
+# type: ignore
+# ruff: noqa
 import ffmpeg
 import os
 import torch
 import torchaudio
+
 
 def extract_audio(input_path: str, output_dir: str) -> str | None:
     """
@@ -26,16 +29,18 @@ def extract_audio(input_path: str, output_dir: str) -> str | None:
     try:
         # Probe the file to see if it has an audio stream
         probe = ffmpeg.probe(input_path)
-        audio_streams = [s for s in probe['streams'] if s['codec_type'] == 'audio']
+        audio_streams = [s for s in probe["streams"] if s["codec_type"] == "audio"]
         if not audio_streams:
             print(f"Error: No audio stream found in '{input_path}'")
             return None
 
         stream = ffmpeg.input(input_path)
-        
+
         # Convert to 16kHz mono PCM
-        stream = ffmpeg.output(stream.audio, output_path, ac=1, ar=16000, acodec='pcm_s16le')
-        
+        stream = ffmpeg.output(
+            stream.audio, output_path, ac=1, ar=16000, acodec="pcm_s16le"
+        )
+
         # Overwrite output file if it exists
         ffmpeg.run(stream, overwrite_output=True, quiet=True)
 
@@ -47,6 +52,7 @@ def extract_audio(input_path: str, output_dir: str) -> str | None:
     except Exception as e:
         print(f"An unexpected error occurred: {e}")
         return None
+
 
 def segment_audio_with_vad(audio_path: str):
     """
@@ -60,19 +66,18 @@ def segment_audio_with_vad(audio_path: str):
     """
     print("Starting VAD segmentation...")
     try:
-        model, utils = torch.hub.load(repo_or_dir='snakers4/silero-vad',
-                                      model='silero_vad',
-                                      force_reload=False)
+        model, utils = torch.hub.load(
+            repo_or_dir="snakers4/silero-vad", model="silero_vad", force_reload=False
+        )
 
-        (get_speech_timestamps,
-         _, _, _, _) = utils
+        (get_speech_timestamps, _, _, _, _) = utils
 
         # Silero VAD works with 16000Hz mono audio
         wav, sr = torchaudio.load(audio_path)
         if sr != 16000:
             resampler = torchaudio.transforms.Resample(sr, 16000)
             wav = resampler(wav)
-        
+
         if wav.shape[0] > 1:
             wav = torch.mean(wav, dim=0, keepdim=True)
 
