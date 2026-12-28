@@ -14,6 +14,8 @@ Ese motor estaba en `transcription/onnx_backend.py` y no transcribía. Con ONNX 
 - **No conseguía modelos.** El conversor que debía crearlos falló con las cuatro formas de guardar un modelo de PyTorch que se probaron.
 - **Nadie lo usaba.** Ningún módulo de la aplicación lo importaba.
 
+El guion que lo comprueba y sus salidas están en [el PR que retira el motor](https://github.com/GonxKZ/transcriptor-video-audio/pull/10).
+
 ## Qué se ha decidido
 
 **Se retiran el motor, el conversor y sus pruebas.** Una transcripción vacía que se da por buena engaña más que no tener motor. El código se recupera así:
@@ -26,7 +28,7 @@ git show archive/pre-cleanup:src/transcriptor/transcription/onnx_backend.py
 
 ## Qué haría falta para tenerlo
 
-1. **Un modelo en ONNX.** Ya están hechos: [onnx-community](https://huggingface.co/onnx-community/whisper-small_timestamped) publica los Whisper en dos partes, un codificador, que lee el audio, y un decodificador, que escribe el texto poco a poco. Hacen falta los que acaban en `_timestamped`, porque además dicen qué parte del audio miraba el modelo al escribir cada palabra, y de ahí salen sus tiempos.
+1. **Un modelo en ONNX.** No hay que convertirlo: [onnx-community](https://huggingface.co/onnx-community/whisper-small_timestamped) publica los Whisper en dos partes, un codificador, que lee el audio, y un decodificador, que escribe el texto poco a poco. Hacen falta los que acaban en `_timestamped`, porque además dicen qué parte del audio miraba el modelo al escribir cada palabra, y de ahí salen sus tiempos.
 2. **Preparar el audio.** Whisper no recibe el sonido, sino un espectrograma: cuánta energía hay en cada franja de frecuencias a lo largo del tiempo. `FeatureExtractor`, de faster-whisper, lo calcula con NumPy y se puede aprovechar.
 3. **Buscar el texto.** Es lo más largo: comparar varias frases posibles, vigilar que las marcas de tiempo vayan en orden y saber cuándo parar. faster-whisper le pide a CTranslate2 cuatro operaciones: `encode`, `detect_language`, `generate` y `align`. Un motor que las ofrezca podría ocupar su sitio y conservar lo demás: el filtro de voz, los tramos de treinta segundos y los reintentos.
 4. **Sustituir `onnxruntime`.** faster-whisper ya lo instala, y los paquetes con DirectML escriben en la misma carpeta más de 300 archivos con el mismo nombre. El último que se instala pisa al otro.
@@ -38,7 +40,7 @@ Del código retirado solo vale cómo elige el dispositivo: `_load_model()` pide 
 
 Antes de escribir un motor conviene mirar estos caminos. **No se ha probado ninguno:**
 
-- **AMD.** CTranslate2 publica desde febrero de 2026 [paquetes para ROCm](https://opennmt.net/CTranslate2/hardware_support.html), que es para AMD lo que CUDA para NVIDIA. Cubren las series RX 6000 y RX 7000, en Linux y en Windows, y se piden igual, con `device="cuda"`. Haría falta instalar ROCm, pero no cambiar de motor.
+- **AMD.** CTranslate2 publica desde febrero de 2026 [paquetes para ROCm](https://opennmt.net/CTranslate2/hardware_support.html), que es para AMD lo que CUDA para NVIDIA. Cubren las series RX 6000 y RX 7000, en Linux y en Windows, y la tarjeta se elige igual, con `device="cuda"`. Haría falta instalar ROCm, pero no cambiar de motor.
 - **Intel.** [OpenVINO GenAI](https://openvinotoolkit.github.io/openvino.genai/docs/use-cases/speech-recognition/) ejecuta Whisper en la tarjeta y da el tiempo de cada palabra.
 - **Cualquier marca.** [whisper.cpp](https://github.com/ggml-org/whisper.cpp#vulkan-gpu-support) usa la tarjeta a través de Vulkan, una interfaz que admiten todos los fabricantes, pero hay que compilarlo para eso.
 - **ONNX.** [onnx-asr](https://github.com/istupakov/onnx-asr) ya ejecuta Whisper con ONNX Runtime, aunque se queda siempre con la palabra más probable, sin comparar frases. Microsoft [ya no añade nada a DirectML](https://github.com/microsoft/DirectML) y recomienda Windows ML, que en Python es [`onnxruntime-windowsml`](https://pypi.org/project/onnxruntime-windowsml/).
