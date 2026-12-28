@@ -2,33 +2,27 @@
 Advanced transcription editor with WYSIWYG functionality.
 """
 
-import sys
-import sys
 import os
+import sys
 
 sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
 
+from dataclasses import dataclass
+
+from PySide6.QtCore import QPoint, Qt, Signal
+from PySide6.QtGui import QAction, QColor, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QTextEdit,
-    QLabel,
-    QPushButton,
+    QHeaderView,
+    QMenu,
     QSplitter,
+    QTextEdit,
     QTreeWidget,
     QTreeWidgetItem,
-    QHeaderView,
-    QFileDialog,
-    QMessageBox,
-    QMenu,
-    QApplication,
+    QVBoxLayout,
+    QWidget,
 )
-from PySide6.QtGui import QTextCursor, QColor, QTextCharFormat, QAction, QFont
-from PySide6.QtCore import Qt, Signal, QTimer
+
 from .fluent_design import FluentDesignSystem
-from typing import List, Dict, Optional
-from dataclasses import dataclass
 
 
 @dataclass
@@ -39,7 +33,7 @@ class Word:
     start_time: float
     end_time: float
     confidence: float
-    speaker: Optional[str] = None
+    speaker: str | None = None
     char_start_pos: int = 0
     char_end_pos: int = 0
 
@@ -51,7 +45,7 @@ class Segment:
     id: int
     start_time: float
     end_time: float
-    words: List[Word]
+    words: list[Word]
     text: str = ""
 
 
@@ -65,8 +59,8 @@ class TranscriptionEditor(QWidget):
 
     def __init__(self):
         super().__init__()
-        self.segments: List[Segment] = []
-        self.current_segment_id: Optional[int] = None
+        self.segments: list[Segment] = []
+        self.current_segment_id: int | None = None
         self.setup_ui()
 
     def setup_ui(self):
@@ -90,7 +84,7 @@ class TranscriptionEditor(QWidget):
             QSplitter::handle:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
             }}
-        """)
+        """)  # noqa: E501
         layout.addWidget(splitter)
 
         # Segments tree view
@@ -118,21 +112,21 @@ class TranscriptionEditor(QWidget):
                 border-radius: {FluentDesignSystem.get_border_radius("md")}px;
                 padding: {FluentDesignSystem.get_spacing("sm")}px;
             }}
-            
+
             QTreeWidget::item {{
                 padding: {FluentDesignSystem.get_spacing("sm")}px;
                 border-radius: {FluentDesignSystem.get_border_radius("sm")}px;
             }}
-            
+
             QTreeWidget::item:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
             }}
-            
+
             QTreeWidget::item:selected {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
                 color: white;
             }}
-            
+
             QHeaderView::section {{
                 background-color: {FluentDesignSystem.get_theme_colors()["surface_variant"].name()};
                 color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
@@ -140,7 +134,7 @@ class TranscriptionEditor(QWidget):
                 border: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
                 font-weight: 600;
             }}
-        """)
+        """)  # noqa: E501
         splitter.addWidget(self.segments_tree)
 
         # Text editor
@@ -159,11 +153,11 @@ class TranscriptionEditor(QWidget):
                 selection-background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
                 selection-color: white;
             }}
-            
+
             QTextEdit:focus {{
                 border: 2px solid {FluentDesignSystem.get_theme_colors()["primary"].name()};
             }}
-        """)
+        """)  # noqa: E501
         splitter.addWidget(self.text_editor)
 
         # Set initial sizes
@@ -172,7 +166,7 @@ class TranscriptionEditor(QWidget):
         # Connect cursor position changes
         self.text_editor.cursorPositionChanged.connect(self.on_cursor_position_changed)
 
-    def load_transcription(self, segments: List[Segment]):
+    def load_transcription(self, segments: list[Segment]):
         """
         Load transcription segments into the editor.
 
@@ -348,7 +342,7 @@ class TranscriptionEditor(QWidget):
         # in the tree view and possibly in the audio waveform
         pass
 
-    def show_tree_context_menu(self, position):
+    def show_tree_context_menu(self, position: QPoint):
         """Show context menu for tree view with Fluent Design."""
         item = self.segments_tree.itemAt(position)
         if not item:
@@ -363,22 +357,22 @@ class TranscriptionEditor(QWidget):
                 border-radius: {FluentDesignSystem.get_border_radius("md")}px;
                 padding: {FluentDesignSystem.get_spacing("sm")}px 0;
             }}
-            
+
             QMenu::item {{
                 padding: {FluentDesignSystem.get_spacing("sm")}px {FluentDesignSystem.get_spacing("lg")}px;
                 color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
             }}
-            
+
             QMenu::item:selected {{
                 background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
             }}
-            
+
             QMenu::separator {{
                 height: 1px;
                 background: {FluentDesignSystem.get_theme_colors()["outline"].name()};
                 margin: {FluentDesignSystem.get_spacing("sm")}px 0;
             }}
-        """)
+        """)  # noqa: E501
 
         # Add actions based on item type
         data = item.data(0, Qt.ItemDataRole.UserRole)
@@ -402,7 +396,7 @@ class TranscriptionEditor(QWidget):
 
         menu.exec(self.segments_tree.mapToGlobal(position))
 
-    def show_text_context_menu(self, position):
+    def show_text_context_menu(self, position: QPoint):
         """Show context menu for text editor with Fluent Design."""
         menu = self.text_editor.createStandardContextMenu()
         menu.setFont(FluentDesignSystem.get_font("body_medium"))
@@ -413,22 +407,22 @@ class TranscriptionEditor(QWidget):
                 border-radius: {FluentDesignSystem.get_border_radius("md")}px;
                 padding: {FluentDesignSystem.get_spacing("sm")}px 0;
             }}
-            
+
             QMenu::item {{
                 padding: {FluentDesignSystem.get_spacing("sm")}px {FluentDesignSystem.get_spacing("lg")}px;
                 color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
             }}
-            
+
             QMenu::item:selected {{
                 background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
             }}
-            
+
             QMenu::separator {{
                 height: 1px;
                 background: {FluentDesignSystem.get_theme_colors()["outline"].name()};
                 margin: {FluentDesignSystem.get_spacing("sm")}px 0;
             }}
-        """)
+        """)  # noqa: E501
 
         # Add custom actions
         menu.addSeparator()

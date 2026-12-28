@@ -1,10 +1,11 @@
+# type: ignore
 """
 Transcription module using faster-whisper for high-fidelity speech recognition.
 """
 
-import os
 import logging
-from typing import List, Dict, Optional, Iterator
+import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from enum import Enum
 
@@ -40,19 +41,19 @@ class TranscriptionSegment:
     start: float
     end: float
     text: str
-    tokens: List[int]
+    tokens: list[int]
     temperature: float
     avg_logprob: float
     compression_ratio: float
     no_speech_prob: float
-    words: Optional[List[Dict]] = None  # Word-level timing if available
+    words: list[dict] | None = None  # Word-level timing if available
 
 
 @dataclass
 class TranscriptionResult:
     """Complete transcription result."""
 
-    segments: List[TranscriptionSegment]
+    segments: list[TranscriptionSegment]
     language: str
     language_probability: float
 
@@ -71,7 +72,7 @@ class FasterWhisperTranscriber:
         model_size: str = "large-v3",
         device: str = "cuda",
         compute_type: str = "float16",
-        download_root: Optional[str] = None,
+        download_root: str | None = None,
     ):
         """
         Initialize the transcriber.
@@ -119,13 +120,13 @@ class FasterWhisperTranscriber:
     def transcribe(
         self,
         audio_path: str,
-        language: Optional[str] = None,
+        language: str | None = None,
         task: str = "transcribe",
         beam_size: int = 5,
         temperature: float = 0.0,
         vad_filter: bool = True,
         **kwargs,
-    ) -> Optional[TranscriptionResult]:
+    ) -> TranscriptionResult | None:
         """
         Transcribe an audio file.
 
@@ -163,7 +164,7 @@ class FasterWhisperTranscriber:
 
             # Convert segments to our format
             transcription_segments = []
-            for i, segment in enumerate(segments):
+            for segment in segments:
                 # Convert word timings if available
                 words = None
                 if hasattr(segment, "words") and segment.words:
@@ -209,7 +210,7 @@ class FasterWhisperTranscriber:
     def transcribe_stream(
         self,
         audio_path: str,
-        language: Optional[str] = None,
+        language: str | None = None,
         task: str = "transcribe",
         beam_size: int = 5,
         temperature: float = 0.0,

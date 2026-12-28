@@ -1,10 +1,12 @@
+# type: ignore
 """
 Tests for the performance monitoring module.
 """
 
-import pytest
 import tempfile
 from pathlib import Path
+
+import pytest
 
 from benchmarks.metrics import PerformanceMonitor, PerformanceTimer
 

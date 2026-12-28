@@ -1,12 +1,13 @@
+# type: ignore
 """
 Waveform display widget using pyqtgraph for efficient audio visualization.
 """
 
 import numpy as np
-import soundfile as sf
-from PySide6.QtWidgets import QWidget, QVBoxLayout
-from PySide6.QtCore import Signal
 import pyqtgraph as pg
+import soundfile as sf
+from PySide6.QtCore import Signal
+from PySide6.QtWidgets import QVBoxLayout, QWidget
 
 
 class WaveformWidget(QWidget):

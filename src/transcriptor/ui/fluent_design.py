@@ -1,10 +1,10 @@
 """
 Fluent Design System for Transcriptor application.
-Contains color schemes, typography, and visual elements following Windows 11 Fluent Design principles.
+Contains color schemes, typography, and visual elements following Windows 11 Fluent
+Design principles.
 """
 
 from PySide6.QtGui import QColor, QFont
-from PySide6.QtCore import Qt
 
 
 class FluentDesignSystem:
@@ -76,7 +76,7 @@ class FluentDesignSystem:
     }
 
     @classmethod
-    def get_theme_colors(cls, theme="light"):
+    def get_theme_colors(cls, theme: str = "light"):
         """
         Get color scheme for the specified theme.
 
@@ -89,7 +89,7 @@ class FluentDesignSystem:
         return cls.COLORS.get(theme, cls.COLORS["light"])
 
     @classmethod
-    def get_font(cls, style="body_medium"):
+    def get_font(cls, style: str = "body_medium"):
         """
         Get font for the specified style.
 
@@ -102,7 +102,7 @@ class FluentDesignSystem:
         return cls.TYPOGRAPHY.get(style, cls.TYPOGRAPHY["body_medium"])
 
     @classmethod
-    def get_spacing(cls, size="md"):
+    def get_spacing(cls, size: str = "md"):
         """
         Get spacing value for the specified size.
 
@@ -115,7 +115,7 @@ class FluentDesignSystem:
         return cls.SPACING.get(size, cls.SPACING["md"])
 
     @classmethod
-    def get_border_radius(cls, size="md"):
+    def get_border_radius(cls, size: str = "md"):
         """
         Get border radius for the specified size.
 

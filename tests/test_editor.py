@@ -1,6 +1,7 @@
 """The editor that shows the transcription."""
 
 import pytest
+from PySide6.QtCore import Qt
 from pytestqt.qtbot import QtBot
 
 from transcriptor.ui.editor import Segment, TranscriptionEditor, Word
@@ -19,15 +20,11 @@ def editor(qtbot: QtBot) -> TranscriptionEditor:
 def test_shows_every_word_in_the_text_and_in_the_tree(
     editor: TranscriptionEditor,
 ) -> None:
-    segment = editor.segments_tree.topLevelItem(0)
+    any_row = Qt.MatchFlag.MatchWildcard | Qt.MatchFlag.MatchRecursive
+    rows = editor.segments_tree.findItems("*", any_row, 4)
 
     assert editor.get_transcription_text().strip() == "Hello world"
-    assert segment is not None
-    assert segment.text(4) == "Hello world"
-    assert [segment.child(i).text(4) for i in range(segment.childCount())] == [
-        "Hello",
-        "world",
-    ]
+    assert [row.text(4) for row in rows] == ["Hello world", "Hello", "world"]
 
 
 @pytest.mark.parametrize(

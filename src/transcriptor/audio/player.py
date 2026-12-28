@@ -2,8 +2,8 @@
 Audio playback engine using QMediaPlayer.
 """
 
-from PySide6.QtCore import QObject, Signal, QUrl
-from PySide6.QtMultimedia import QMediaPlayer, QAudioOutput
+from PySide6.QtCore import QObject, QUrl, Signal
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
 
 class AudioPlayer(QObject):
@@ -13,7 +13,7 @@ class AudioPlayer(QObject):
     duration_changed = Signal(int)  # Emits duration in milliseconds
     state_changed = Signal(QMediaPlayer.PlaybackState)
 
-    def __init__(self, parent=None):
+    def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._player = QMediaPlayer()
         self._audio_output = QAudioOutput()

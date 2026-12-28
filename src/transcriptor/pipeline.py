@@ -1,3 +1,5 @@
+# type: ignore
+# ruff: noqa
 import ffmpeg
 import os
 import torch

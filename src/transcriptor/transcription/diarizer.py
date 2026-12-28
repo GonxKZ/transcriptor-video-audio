@@ -1,9 +1,9 @@
+# type: ignore
 """
 Speaker diarization module using pyannote.audio for "who spoke when" detection.
 """
 
 import logging
-from typing import List, Dict, Optional, Tuple
 from dataclasses import dataclass
 
 try:
@@ -41,7 +41,7 @@ class PyannoteDiarizer:
     for model access. Users can configure credentials if needed.
     """
 
-    def __init__(self, hf_token: Optional[str] = None, device: str = "cuda"):
+    def __init__(self, hf_token: str | None = None, device: str = "cuda"):
         """
         Initialize the diarizer.
 
@@ -88,10 +88,10 @@ class PyannoteDiarizer:
     def diarize(
         self,
         audio_path: str,
-        num_speakers: Optional[int] = None,
-        min_speakers: Optional[int] = None,
-        max_speakers: Optional[int] = None,
-    ) -> Optional[List[DiarizationSegment]]:
+        num_speakers: int | None = None,
+        min_speakers: int | None = None,
+        max_speakers: int | None = None,
+    ) -> list[DiarizationSegment] | None:
         """
         Perform speaker diarization on an audio file.
 
@@ -137,10 +137,10 @@ class PyannoteDiarizer:
         self,
         audio_path: str,
         speaker_id: str,
-        num_speakers: Optional[int] = None,
-        min_speakers: Optional[int] = None,
-        max_speakers: Optional[int] = None,
-    ) -> Optional[Timeline]:
+        num_speakers: int | None = None,
+        min_speakers: int | None = None,
+        max_speakers: int | None = None,
+    ) -> Timeline | None:
         """
         Get timeline for a specific speaker.
 

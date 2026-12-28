@@ -14,6 +14,9 @@ if TYPE_CHECKING:
 # Before Qt starts, so that no window appears on the screen of whoever runs the tests
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+# Where a socket connects: a host and a port, or a file of this computer
+type Address = tuple[Any, ...] | str | bytes
+
 
 def uses_models(request: pytest.FixtureRequest) -> bool:
     """Tell the tests that download a model from the rest."""
@@ -57,13 +60,12 @@ def refused_hosts(
             refused.append(host)
             raise OSError(f"The tests cannot use the network, and this needs {host}")
 
-    # The address is a tuple, or the path of a socket that lives in this computer
-    def guarded_connect(self: socket.socket, address: Any) -> None:
+    def guarded_connect(self: socket.socket, address: Address) -> None:
         if isinstance(address, tuple):
             check(address[0])
         connect(self, address)
 
-    def guarded_connect_ex(self: socket.socket, address: Any) -> int:
+    def guarded_connect_ex(self: socket.socket, address: Address) -> int:
         if isinstance(address, tuple):
             check(address[0])
         return connect_ex(self, address)
@@ -84,8 +86,10 @@ def window(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> "MainWindow":
     from transcriptor.pipeline.streaming import StreamingPipeline
     from transcriptor.ui.main_window import MainWindow
 
-    monkeypatch.setattr(StreamingPipeline, "start_workers", lambda self: None)
+    def start_nothing(_pipeline: StreamingPipeline) -> None:
+        pass
 
+    monkeypatch.setattr(StreamingPipeline, "start_workers", start_nothing)
     window = MainWindow()
     qtbot.addWidget(window)
     return window

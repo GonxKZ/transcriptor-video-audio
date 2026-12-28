@@ -2,8 +2,9 @@
 Tests for the ONNX backend.
 """
 
-import pytest
 from unittest.mock import patch
+
+import pytest
 
 from transcriptor.transcription.onnx_backend import (
     ONNXTranscriber,
@@ -23,10 +24,10 @@ class TestONNXBackend:
                 "DmlExecutionProvider",
                 "CPUExecutionProvider",
             ]
-            assert check_directml_availability() == True
+            assert check_directml_availability()
 
             mock_ort.get_available_providers.return_value = ["CPUExecutionProvider"]
-            assert check_directml_availability() == False
+            assert not check_directml_availability()
 
     def test_get_available_providers(self):
         """Test getting available providers."""
@@ -39,8 +40,10 @@ class TestONNXBackend:
     def test_onnx_transcriber_import_error(self):
         """Test ONNXTranscriber import error handling."""
         # Test with onnxruntime not available
-        with patch(
-            "transcriptor.transcription.onnx_backend.ONNXRUNTIME_AVAILABLE", False
+        with (
+            patch(
+                "transcriptor.transcription.onnx_backend.ONNXRUNTIME_AVAILABLE", False
+            ),
+            pytest.raises(ImportError),
         ):
-            with pytest.raises(ImportError):
-                ONNXTranscriber("test_model.onnx")
+            ONNXTranscriber("test_model.onnx")

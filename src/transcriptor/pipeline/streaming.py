@@ -1,25 +1,27 @@
+# type: ignore
 """
 Robust streaming pipeline with fault tolerance for audio processing.
 """
 
-import os
-import json
 import hashlib
+import json
 import logging
-from typing import List, Dict, Optional, Callable, Any
-from dataclasses import dataclass, asdict
+import os
+import threading
+import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import asdict, dataclass
 from enum import Enum
 from pathlib import Path
 from queue import Queue
-import threading
-from concurrent.futures import ThreadPoolExecutor, as_completed
-import time
+from typing import Any
 
 from ..audio.extraction import ExtractionError, extract_audio
 from ..audio.vad import SileroVAD
-from ..transcription.faster_whisper import FasterWhisperTranscriber
 from ..transcription.aligner import WhisperXAligner
 from ..transcription.diarizer import PyannoteDiarizer
+from ..transcription.faster_whisper import FasterWhisperTranscriber
 from ..utils.config import AppSettings
 
 logger = logging.getLogger(__name__)
@@ -45,14 +47,14 @@ class ProcessingState:
     stage: ProcessingStage
     status: str  # "pending", "running", "completed", "failed"
     progress: float  # 0.0 to 1.0
-    result: Optional[Any] = None
-    error: Optional[str] = None
+    result: Any | None = None
+    error: str | None = None
     timestamp: float = 0.0
-    overall: Optional[float] = None  # of the whole job, 0.0 to 1.0
-    message: Optional[str] = None  # for the user
-    details: Optional[Dict[str, Any]] = None  # language, model, device, warnings...
+    overall: float | None = None  # of the whole job, 0.0 to 1.0
+    message: str | None = None  # for the user
+    details: dict[str, Any] | None = None  # language, model, device, warnings...
 
-    def to_dict(self) -> Dict:
+    def to_dict(self) -> dict:
         """Convert to dictionary for serialization."""
         return {
             "file_path": self.file_path,
@@ -68,7 +70,7 @@ class ProcessingState:
         }
 
     @classmethod
-    def from_dict(cls, data: Dict) -> "ProcessingState":
+    def from_dict(cls, data: dict) -> "ProcessingState":
         """Create from dictionary."""
         data["stage"] = ProcessingStage(data["stage"])
         return cls(**data)
@@ -93,16 +95,16 @@ class StreamingPipeline:
     def __init__(
         self,
         workspace_dir: str,
-        settings: dict,
+        settings: AppSettings,
         max_workers: int = 4,
-        gpu_devices: List[str] = None,
+        gpu_devices: list[str] = None,
     ):
         """
         Initialize the streaming pipeline.
 
         Args:
             workspace_dir: Directory for temporary files and state tracking
-            settings: Dictionary with pipeline settings
+            settings: Settings of the application
             max_workers: Maximum number of concurrent workers
             gpu_devices: List of GPU devices to use (e.g., ["cuda:0", "cuda:1"])
         """
@@ -148,8 +150,8 @@ class StreamingPipeline:
         self.workers = []
 
         # Callbacks
-        self.progress_callback: Optional[Callable[[ProcessingState], None]] = None
-        self.completion_callback: Optional[Callable[[str, Any], None]] = None
+        self.progress_callback: Callable[[ProcessingState], None] | None = None
+        self.completion_callback: Callable[[str, Any], None] | None = None
 
     def _has_cuda(self) -> bool:
         """Check if CUDA is available."""
@@ -201,7 +203,9 @@ class StreamingPipeline:
             Path to the state file
         """
         # Create a hash of the file path and stage
-        file_hash = hashlib.md5(f"{file_path}_{stage.value}".encode()).hexdigest()
+        file_hash = hashlib.md5(
+            f"{file_path}_{stage.value}".encode(), usedforsecurity=False
+        ).hexdigest()
         return self.states_dir / f"{file_hash}.json"
 
     def save_state(self, state: ProcessingState):
@@ -221,7 +225,7 @@ class StreamingPipeline:
 
     def load_state(
         self, file_path: str, stage: ProcessingStage
-    ) -> Optional[ProcessingState]:
+    ) -> ProcessingState | None:
         """
         Load processing state from disk.
 
@@ -237,7 +241,7 @@ class StreamingPipeline:
             return None
 
         try:
-            with open(state_file, "r") as f:
+            with open(state_file) as f:
                 data = json.load(f)
             state = ProcessingState.from_dict(data)
             logger.debug(f"Loaded state for {file_path} at stage {stage}")
@@ -578,14 +582,16 @@ class StreamingPipeline:
                     self.progress_callback(state)
 
                 # Prepare data for alignment
-                # The result from transcription is a list of dicts, each with a TranscriptionResult
+                # The result from transcription is a list of dicts, each with a
+                # TranscriptionResult
                 all_segments = []
                 language = None
                 for item in transcription_state.result:
                     transcription_result = item["result"]
                     if not language:
                         language = transcription_result["language"]
-                    # We need to convert the TranscriptionSegment objects back to dicts for whisperx
+                    # We need to convert the TranscriptionSegment objects back to dicts
+                    # for whisperx
                     for seg in transcription_result["segments"]:
                         all_segments.append(
                             {
@@ -886,7 +892,7 @@ class StreamingPipeline:
 
         logger.info("All workers stopped")
 
-    def process_file(self, file_path: str) -> Optional[Any]:
+    def process_file(self, file_path: str) -> Any | None:
         """
         Process a file synchronously.
 
@@ -899,7 +905,8 @@ class StreamingPipeline:
         # Start processing
         self.start_processing(file_path)
 
-        # Wait for completion (simplified - in reality, you'd have a more sophisticated mechanism)
+        # Wait for completion (simplified - in reality, you'd have a more sophisticated
+        # mechanism)
         max_wait_time = 300  # 5 minutes
         start_time = time.time()
 

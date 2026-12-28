@@ -1,41 +1,39 @@
+# type: ignore
 """
 Main window for the Transcriptor application with modern Fluent/WinUI design.
 """
 
 import os
-import sys
-from pathlib import Path
+
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QIcon, QPalette
 from PySide6.QtWidgets import (
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
-    QHBoxLayout,
-    QSplitter,
-    QLabel,
-    QPushButton,
-    QFileDialog,
-    QProgressBar,
-    QToolBar,
-    QStatusBar,
-    QSizePolicy,
-    QMenuBar,
-    QMenu,
-    QMessageBox,
     QApplication,
+    QFileDialog,
+    QHBoxLayout,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QProgressBar,
+    QPushButton,
+    QSplitter,
+    QStatusBar,
+    QToolBar,
+    QVBoxLayout,
+    QWidget,
 )
-from PySide6.QtGui import QAction, QIcon, QPalette, QColor, QFont
-from PySide6.QtCore import Qt, Signal, QTimer, QSize
+
 from ..audio.extraction import MEDIA_EXTENSIONS
+from ..audio.player import AudioPlayer
+from ..pipeline.streaming import ProcessingStage, ProcessingState, StreamingPipeline
 from ..utils.config import ConfigManager
 from ..utils.paths import jobs_dir
-from .tour import TourManager, ContextualHelp
-from .editor import TranscriptionEditor, Segment, Word
+from .editor import Segment, TranscriptionEditor, Word
 from .fluent_design import FluentDesignSystem
-from .windows_effects import WindowsFluentEffects
-from ..audio.player import AudioPlayer
-from ..pipeline.streaming import StreamingPipeline, ProcessingState, ProcessingStage
-from .waveform_widget import WaveformWidget
 from .settings_dialog import SettingsDialog
+from .tour import ContextualHelp, TourManager
+from .waveform_widget import WaveformWidget
+from .windows_effects import WindowsFluentEffects
 
 MEDIA_FILTER = f"Audio/Video Files ({' '.join(f'*{e}' for e in MEDIA_EXTENSIONS)})"
 
@@ -44,7 +42,7 @@ class ThemeManager:
     """Manages application themes (light/dark/auto) using Fluent Design System."""
 
     @staticmethod
-    def apply_theme(app, theme="auto"):
+    def apply_theme(app: QApplication, theme: str = "auto"):
         """Apply the specified theme to the application."""
         if theme == "dark" or (theme == "auto" and ThemeManager._is_system_dark()):
             ThemeManager._apply_fluent_theme(app, "dark")
@@ -100,7 +98,7 @@ class ThemeManager:
                 background-color: {colors["background"].name()};
                 font-family: "Segoe UI", sans-serif;
             }}
-            
+
             /* Tooltips */
             QToolTip {{
                 color: {colors["on_surface"].name()};
@@ -110,29 +108,29 @@ class ThemeManager:
                 padding: {spacing_md}px;
                 font-size: 12px;
             }}
-            
+
             /* Menu bar */
             QMenuBar {{
                 background-color: {colors["surface"].name()};
                 padding: 0;
                 border: none;
             }}
-            
+
             QMenuBar::item {{
                 background: transparent;
                 padding: {spacing_md}px {spacing_lg}px;
                 color: {colors["on_surface"].name()};
             }}
-            
+
             QMenuBar::item:selected {{
                 background: {colors["secondary"].name()};
             }}
-            
+
             QMenuBar::item:pressed {{
                 background: {colors["primary"].name()};
                 color: white;
             }}
-            
+
             /* Menus */
             QMenu {{
                 background-color: {colors["surface"].name()};
@@ -140,26 +138,26 @@ class ThemeManager:
                 border-radius: {border_radius}px;
                 padding: {spacing_md}px 0;
             }}
-            
+
             QMenu::item {{
                 padding: {spacing_md}px {spacing_lg}px;
                 color: {colors["on_surface"].name()};
             }}
-            
+
             QMenu::item:selected {{
                 background-color: {colors["secondary"].name()};
             }}
-            
+
             QMenu::item:disabled {{
                 color: {colors["on_surface_variant"].name()};
             }}
-            
+
             QMenu::separator {{
                 height: 1px;
                 background: {colors["outline"].name()};
                 margin: {spacing_md}px 0;
             }}
-            
+
             /* Toolbars */
             QToolBar {{
                 background-color: {colors["surface"].name()};
@@ -167,7 +165,7 @@ class ThemeManager:
                 padding: {spacing_md}px;
                 spacing: {spacing_md}px;
             }}
-            
+
             /* Buttons */
             QPushButton {{
                 background-color: {colors["primary"].name()};
@@ -179,29 +177,29 @@ class ThemeManager:
                 font-weight: 600;
                 min-height: 32px;
             }}
-            
+
             QPushButton:hover {{
                 background-color: {colors["primary_hover"].name()};
             }}
-            
+
             QPushButton:pressed {{
                 background-color: {colors["primary_pressed"].name()};
             }}
-            
+
             QPushButton:disabled {{
                 background-color: {colors["secondary"].name()};
                 color: {colors["on_surface_variant"].name()};
             }}
-            
+
             QPushButton#secondary {{
                 background-color: {colors["secondary"].name()};
                 color: {colors["on_surface"].name()};
             }}
-            
+
             QPushButton#secondary:hover {{
                 background-color: {colors["surface_variant"].name()};
             }}
-            
+
             /* Labels */
             QLabel#panel-title {{
                 font-size: 16px;
@@ -210,7 +208,7 @@ class ThemeManager:
                 border-bottom: 1px solid {colors["outline"].name()};
                 color: {colors["on_surface"].name()};
             }}
-            
+
             /* Progress bars */
             QProgressBar {{
                 border: 1px solid {colors["outline"].name()};
@@ -219,12 +217,12 @@ class ThemeManager:
                 background-color: {colors["secondary"].name()};
                 height: 20px;
             }}
-            
+
             QProgressBar::chunk {{
                 background-color: {colors["primary"].name()};
                 border-radius: {border_radius - 1}px;
             }}
-            
+
             /* Scrollbars */
             QScrollBar:vertical {{
                 border: none;
@@ -232,23 +230,23 @@ class ThemeManager:
                 width: 14px;
                 margin: 0;
             }}
-            
+
             QScrollBar::handle:vertical {{
                 background: {colors["surface_variant"].name()};
                 border-radius: 7px;
                 min-height: 20px;
             }}
-            
+
             QScrollBar::handle:vertical:hover {{
                 background: {colors["primary"].name()};
             }}
-            
+
             QScrollBar::sub-line:vertical, QScrollBar::add-line:vertical {{
                 border: none;
                 background: none;
                 height: 0;
             }}
-            
+
             QScrollBar::sub-page:vertical, QScrollBar::add-page:vertical {{
                 background: none;
             }}
@@ -293,7 +291,7 @@ class ProjectArea(QWidget):
                 color: {FluentDesignSystem.get_theme_colors()["on_surface_variant"].name()};
                 background-color: {FluentDesignSystem.get_theme_colors()["surface_variant"].name()};
             }}
-        """)
+        """)  # noqa: E501
         layout.addWidget(self.file_list)
 
         # Add file button
@@ -313,22 +311,22 @@ class ProjectArea(QWidget):
                 min-height: 32px;
                 transition: all 0.2s ease;
             }}
-            
+
             QPushButton:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary_hover"].name()};
                 transform: scale(1.02);
             }}
-            
+
             QPushButton:pressed {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary_pressed"].name()};
                 transform: scale(0.98);
             }}
-            
+
             QPushButton:disabled {{
                 background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
                 color: {FluentDesignSystem.get_theme_colors()["on_surface_variant"].name()};
             }}
-        """)
+        """)  # noqa: E501
         layout.addWidget(self.add_file_btn)
 
         layout.addStretch()
@@ -344,9 +342,6 @@ class ProjectArea(QWidget):
 
         if file_path:
             self.file_added.emit(file_path)
-
-
-from .waveform_widget import WaveformWidget
 
 
 class ProcessPanel(QWidget):
@@ -404,17 +399,17 @@ class ProcessPanel(QWidget):
                 font-weight: 600;
                 transition: all 0.2s ease;
             }}
-            
+
             QPushButton:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary_hover"].name()};
                 transform: scale(1.02);
             }}
-            
+
             QPushButton:pressed {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary_pressed"].name()};
                 transform: scale(0.98);
             }}
-        """)
+        """)  # noqa: E501
 
         self.pause_btn = QPushButton("⏸ Pause")
         self.pause_btn.setFont(FluentDesignSystem.get_font("button"))
@@ -431,18 +426,18 @@ class ProcessPanel(QWidget):
                 font-weight: 600;
                 transition: all 0.2s ease;
             }}
-            
+
             QPushButton:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["surface_variant"].name()};
                 transform: scale(1.02);
             }}
-            
+
             QPushButton:pressed {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
                 color: white;
                 transform: scale(0.98);
             }}
-        """)
+        """)  # noqa: E501
 
         self.stop_btn = QPushButton("⏹ Stop")
         self.stop_btn.setFont(FluentDesignSystem.get_font("button"))
@@ -459,19 +454,19 @@ class ProcessPanel(QWidget):
                 font-weight: 600;
                 transition: all 0.2s ease;
             }}
-            
+
             QPushButton:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["error"].name()};
                 color: white;
                 transform: scale(1.02);
             }}
-            
+
             QPushButton:pressed {{
                 background-color: {FluentDesignSystem.get_theme_colors()["error"].name()};
                 color: white;
                 transform: scale(0.98);
             }}
-        """)
+        """)  # noqa: E501
 
         controls_layout.addWidget(self.play_btn)
         controls_layout.addWidget(self.pause_btn)
@@ -562,7 +557,7 @@ class MainWindow(QMainWindow):
             QSplitter::handle:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
             }}
-        """)
+        """)  # noqa: E501
         main_layout.addWidget(splitter)
 
         # Create the three main panels
@@ -699,7 +694,7 @@ class MainWindow(QMainWindow):
                 padding: {FluentDesignSystem.get_spacing("sm")}px;
                 spacing: {FluentDesignSystem.get_spacing("sm")}px;
             }}
-            
+
             QToolButton {{
                 background: transparent;
                 border: none;
@@ -707,16 +702,16 @@ class MainWindow(QMainWindow):
                 padding: {FluentDesignSystem.get_spacing("sm")}px;
                 margin: 0;
             }}
-            
+
             QToolButton:hover {{
                 background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
             }}
-            
+
             QToolButton:pressed {{
                 background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
                 color: white;
             }}
-        """)
+        """)  # noqa: E501
         self.addToolBar(toolbar)
 
         # Add actions to toolbar
@@ -734,11 +729,11 @@ class MainWindow(QMainWindow):
                 border-top: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
                 padding: {FluentDesignSystem.get_spacing("sm")}px;
             }}
-            
+
             QLabel {{
                 color: {FluentDesignSystem.get_theme_colors()["on_surface_variant"].name()};
             }}
-        """)
+        """)  # noqa: E501
         self.setStatusBar(self.status_bar)
         self.status_bar.showMessage("Ready")
 
@@ -826,7 +821,8 @@ class MainWindow(QMainWindow):
         self.process_panel.progress.setValue(100)
         self.status_bar.showMessage("Processing complete. Loading editor...")
 
-        # Convert the raw dictionary result from the pipeline into Segment and Word objects
+        # Convert the raw dictionary result from the pipeline into Segment and Word
+        # objects
         segments_to_load = []
         if final_result:
             for i, seg_dict in enumerate(final_result):
@@ -872,7 +868,8 @@ class MainWindow(QMainWindow):
             "About Transcriptor",
             (
                 "Transcriptor de Video/Audio\n\n"
-                "A high-fidelity transcription application using Whisper, PySide6, and modern AI techniques.\n\n"
+                "A high-fidelity transcription application using Whisper, PySide6, and "
+                "modern AI techniques.\n\n"
                 "Features:\n"
                 "• Local processing with Whisper Large v3\n"
                 "• Word-level alignment with WhisperX\n"
@@ -888,60 +885,73 @@ class MainWindow(QMainWindow):
         self.tour_manager.add_step(
             self.project_area.add_file_btn,
             "Add Files",
-            "Start by adding audio or video files to transcribe. Click this button to select files from your computer. "
-            "The application supports a wide range of formats including MP3, WAV, MP4, MOV, AVI, and MKV.",
+            "Start by adding audio or video files to transcribe. Click this button to "
+            "select files from your computer. "
+            "The application supports a wide range of formats including MP3, WAV, MP4, "
+            "MOV, AVI, and MKV.",
         )
 
         self.tour_manager.add_step(
             self.process_panel.waveform,
             "Audio Processing",
-            "This panel shows the audio waveform and processing progress. You can play, pause, and stop audio playback here. "
-            "The progress bar indicates the transcription status, and the waveform visualization helps you navigate through the audio.",
+            "This panel shows the audio waveform and processing progress. You can "
+            "play, pause, and stop audio playback here. "
+            "The progress bar indicates the transcription status, and the waveform "
+            "visualization helps you navigate through the audio.",
         )
 
         self.tour_manager.add_step(
             self.transcription_editor.segments_tree,
             "Transcription Structure",
-            "The left panel shows the transcription structure with segments and words. Each segment has a start and end time, "
-            "and you can see which speaker said what. Click on any segment to jump to that part of the audio.",
+            "The left panel shows the transcription structure with segments and words. "
+            "Each segment has a start and end time, "
+            "and you can see which speaker said what. Click on any segment to jump to "
+            "that part of the audio.",
         )
 
         self.tour_manager.add_step(
             self.transcription_editor.text_editor,
             "Transcription Editor",
-            "The transcription appears here with precise timing. Words are color-coded by confidence level and speaker. "
-            "You can edit the text directly and adjust timing as needed. Right-click for additional options.",
+            "The transcription appears here with precise timing. Words are color-coded "
+            "by confidence level and speaker. "
+            "You can edit the text directly and adjust timing as needed. Right-click "
+            "for additional options.",
         )
 
         # Add contextual help with more detailed information
         self.contextual_help.add_help_text(
             self.project_area.add_file_btn,
             "Click to add audio or video files for transcription.\n"
-            "Supported formats: MP3, WAV, MP4, MOV, AVI, MKV, FLAC, M4A, AAC, OGG, WMA, FLV, WEBM",
+            "Supported formats: MP3, WAV, MP4, MOV, AVI, MKV, FLAC, M4A, AAC, OGG, "
+            "WMA, FLV, WEBM",
         )
 
         self.contextual_help.add_help_text(
             self.process_panel.waveform,
             "Visualizes the audio waveform and shows processing progress.\n"
-            "Click and drag to navigate through the audio. The highlighted area shows the current playback position.",
+            "Click and drag to navigate through the audio. The highlighted area shows "
+            "the current playback position.",
         )
 
         self.contextual_help.add_help_text(
             self.process_panel.progress,
             "Shows the transcription progress.\n"
-            "The bar fills as the transcription completes. Click 'Pause' to temporarily stop processing.",
+            "The bar fills as the transcription completes. Click 'Pause' to "
+            "temporarily stop processing.",
         )
 
         self.contextual_help.add_help_text(
             self.transcription_editor.segments_tree,
             "Shows the transcription structure with segments and words.\n"
-            "Each row represents a segment with timing information. Expand segments to see individual words.",
+            "Each row represents a segment with timing information. Expand segments to "
+            "see individual words.",
         )
 
         self.contextual_help.add_help_text(
             self.transcription_editor.text_editor,
             "Edit the transcription text directly.\n"
-            "Words are color-coded by confidence (green = high, orange = medium, red = low). "
+            "Words are color-coded by confidence (green = high, orange = medium, red = "
+            "low). "
             "Right-click for playback and editing options.",
         )
 

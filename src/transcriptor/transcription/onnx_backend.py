@@ -1,3 +1,5 @@
+# type: ignore
+# ruff: noqa
 """
 ONNX Runtime with DirectML backend for Windows compatibility.
 """

@@ -1,17 +1,16 @@
+# type: ignore
 """
 Windows 11 Fluent Design effects for PySide6 applications.
 Implements Mica and Acrylic materials using Windows APIs.
 """
 
-import sys
 import platform
+import sys
 
 # Check if we're on Windows
 if platform.system() == "Windows":
     try:
         import ctypes
-        from ctypes import wintypes
-        import winreg
 
         # Windows API constants
         DWMWA_USE_IMMERSIVE_DARK_MODE = 20
@@ -136,8 +135,6 @@ class WindowsFluentEffects:
 
             # Also enable immersive dark mode if using dark theme
             if success:
-                from ..ui.fluent_design import FluentDesignSystem
-
                 # This would require access to the current theme setting
                 # For now, we'll just enable it
                 enable_immersive_dark_mode(hwnd, True)

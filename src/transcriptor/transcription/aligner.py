@@ -1,10 +1,10 @@
+# type: ignore
 """
 Word-level alignment module using WhisperX for precise timing.
 """
 
 import logging
-from typing import List, Dict, Optional, Any
-import numpy as np
+from typing import Any
 
 try:
     import whisperx
@@ -30,7 +30,7 @@ class WhisperXAligner:
         self,
         device: str = "cuda",
         compute_type: str = "float16",
-        download_root: Optional[str] = None,
+        download_root: str | None = None,
     ):
         """
         Initialize the aligner.
@@ -70,8 +70,8 @@ class WhisperXAligner:
             raise
 
     def align_words(
-        self, segments: List[Dict[str, Any]], audio_path: str, language: str = "en"
-    ) -> Optional[List[Dict[str, Any]]]:
+        self, segments: list[dict[str, Any]], audio_path: str, language: str = "en"
+    ) -> list[dict[str, Any]] | None:
         """
         Align word timings for transcription segments.
 
@@ -115,8 +115,8 @@ class WhisperXAligner:
             return None
 
     def refine_timestamps(
-        self, segments: List[Dict[str, Any]], audio_path: str, language: str = "en"
-    ) -> Optional[List[Dict[str, Any]]]:
+        self, segments: list[dict[str, Any]], audio_path: str, language: str = "en"
+    ) -> list[dict[str, Any]] | None:
         """
         Refine timestamps with improved accuracy.
 

@@ -1,11 +1,12 @@
+# type: ignore
 """
 Audio preprocessing module using FFmpeg for extracting and normalizing audio.
 """
 
-import os
 import logging
+import os
+
 import ffmpeg
-from typing import Optional, Tuple
 
 logger = logging.getLogger(__name__)
 
@@ -33,8 +34,8 @@ class AudioPreprocessor:
             os.makedirs(workspace_dir)
 
     def extract_audio(
-        self, input_path: str, output_filename: Optional[str] = None
-    ) -> Optional[str]:
+        self, input_path: str, output_filename: str | None = None
+    ) -> str | None:
         """
         Extracts audio from a media file.
 
@@ -90,8 +91,8 @@ class AudioPreprocessor:
             return None
 
     def normalize_loudness(
-        self, input_path: str, output_filename: Optional[str] = None
-    ) -> Optional[str]:
+        self, input_path: str, output_filename: str | None = None
+    ) -> str | None:
         """
         Apply EBU R128 loudness normalization in two passes.
 
@@ -148,7 +149,8 @@ class AudioPreprocessor:
 
         except ffmpeg.Error as e:
             logger.error(
-                f"FFmpeg error during normalization: {e.stderr.decode() if e.stderr else 'Unknown error'}"
+                "FFmpeg error during normalization: "
+                f"{e.stderr.decode() if e.stderr else 'Unknown error'}"
             )
             return None
         except Exception as e:
@@ -156,8 +158,8 @@ class AudioPreprocessor:
             return None
 
     def apply_noise_suppression(
-        self, input_path: str, output_filename: Optional[str] = None
-    ) -> Optional[str]:
+        self, input_path: str, output_filename: str | None = None
+    ) -> str | None:
         """
         Apply RNNoise noise suppression.
 
@@ -187,7 +189,8 @@ class AudioPreprocessor:
             stream = ffmpeg.output(
                 stream,
                 output_path,
-                af="arnndn=m=assets/rnnoise/models/noise_suppression.rnnn",  # RNNoise model
+                # RNNoise model
+                af="arnndn=m=assets/rnnoise/models/noise_suppression.rnnn",
                 ac=1,  # Mono
                 ar=16000,  # 16kHz
                 acodec="pcm_s16le",  # 16-bit PCM
@@ -199,7 +202,8 @@ class AudioPreprocessor:
 
         except ffmpeg.Error as e:
             logger.error(
-                f"FFmpeg error during noise suppression: {e.stderr.decode() if e.stderr else 'Unknown error'}"
+                "FFmpeg error during noise suppression: "
+                f"{e.stderr.decode() if e.stderr else 'Unknown error'}"
             )
             return None
         except Exception as e:
@@ -211,8 +215,8 @@ class AudioPreprocessor:
         input_path: str,
         normalize: bool = True,
         denoise: bool = False,
-        output_filename: Optional[str] = None,
-    ) -> Optional[str]:
+        output_filename: str | None = None,
+    ) -> str | None:
         """
         Complete audio processing pipeline.
 

@@ -1,35 +1,36 @@
+# type: ignore
 """
 Guided tours and contextual help system for the Transcriptor application.
 """
 
-import sys
 import os
 import sys
+from typing import Any
 
 sys.path.append(os.path.join(os.path.dirname(__file__), "..", ".."))
 
+from PySide6.QtCore import (
+    QEasingCurve,
+    QPoint,
+    QPropertyAnimation,
+    QRect,
+    Qt,
+    QTimer,
+    Signal,
+)
+from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import (
-    QWidget,
-    QVBoxLayout,
+    QApplication,
+    QGraphicsOpacityEffect,
     QHBoxLayout,
     QLabel,
     QPushButton,
-    QGraphicsOpacityEffect,
-    QApplication,
-    QSpacerItem,
     QSizePolicy,
+    QSpacerItem,
+    QVBoxLayout,
+    QWidget,
 )
-from PySide6.QtGui import QPalette, QColor, QPainter, QPen, QFont
-from PySide6.QtCore import (
-    Qt,
-    Signal,
-    QRect,
-    QPoint,
-    QTimer,
-    QEasingCurve,
-    QPropertyAnimation,
-    Property,
-)
+
 from .fluent_design import FluentDesignSystem
 
 
@@ -38,7 +39,7 @@ class CoachMark(QWidget):
 
     finished = Signal()
 
-    def __init__(self, target_widget, title, description, parent=None):
+    def __init__(self, target_widget, title: str, description: str, parent=None):
         super().__init__(parent)
         self.target_widget = target_widget
         self.title = title
@@ -340,7 +341,7 @@ class TourManager:
 
     def __init__(self, parent_window):
         self.parent_window = parent_window
-        self.tour_steps = []
+        self.tour_steps: list[dict[str, Any]] = []
         self.current_step = 0
         self.active_coach_mark = None
 

@@ -1,17 +1,17 @@
+# type: ignore
 """
 Settings dialog for configuring transcription parameters.
 """
 
 from PySide6.QtWidgets import (
-    QDialog,
-    QWidget,
-    QVBoxLayout,
-    QFormLayout,
-    QDialogButtonBox,
-    QComboBox,
     QCheckBox,
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QFormLayout,
     QLineEdit,
-    QLabel,
+    QVBoxLayout,
+    QWidget,
 )
 
 

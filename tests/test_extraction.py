@@ -72,7 +72,10 @@ def test_takes_the_sound_out_of_a_video(tmp_path: Path) -> None:
 def test_a_failed_normalization_is_told_and_keeps_the_audio(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stereo_file: Path
 ) -> None:
-    monkeypatch.setattr(AudioPreprocessor, "normalize_loudness", lambda *_: None)
+    def fail(*_args: object) -> None:
+        return None
+
+    monkeypatch.setattr(AudioPreprocessor, "normalize_loudness", fail)
 
     audio = extract_audio(stereo_file, tmp_path / "audio.wav", normalize=True)
 

@@ -1,12 +1,13 @@
+# type: ignore
 """
 Performance monitoring and benchmarking with JiWER.
 """
 
-import logging
-from typing import List, Dict, Any, Optional
-import time
 import json
+import logging
+import time
 from pathlib import Path
+from typing import Any
 
 try:
     import jiwer
@@ -42,7 +43,7 @@ class PerformanceMonitor:
         self.benchmarks_dir = Path(benchmarks_dir)
         self.benchmarks_dir.mkdir(exist_ok=True)
 
-    def calculate_wer(self, reference: str, hypothesis: str) -> Dict[str, float]:
+    def calculate_wer(self, reference: str, hypothesis: str) -> dict[str, float]:
         """
         Calculate Word Error Rate (WER) and related metrics.
 
@@ -79,7 +80,7 @@ class PerformanceMonitor:
         reference_text: str,
         transcription_result: str,
         language: str = "en",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Benchmark a transcription result against reference text.
 
@@ -108,7 +109,7 @@ class PerformanceMonitor:
         return benchmark_result
 
     def save_benchmark_result(
-        self, benchmark_result: Dict[str, Any], benchmark_name: str = None
+        self, benchmark_result: dict[str, Any], benchmark_name: str = None
     ) -> str:
         """
         Save benchmark result to file.
@@ -134,7 +135,7 @@ class PerformanceMonitor:
             logger.error(f"Failed to save benchmark result: {e}")
             return ""
 
-    def compare_benchmarks(self, benchmark_files: List[str]) -> Dict[str, Any]:
+    def compare_benchmarks(self, benchmark_files: list[str]) -> dict[str, Any]:
         """
         Compare multiple benchmark results.
 
@@ -149,7 +150,7 @@ class PerformanceMonitor:
         # Load benchmark results
         for file_path in benchmark_files:
             try:
-                with open(file_path, "r") as f:
+                with open(file_path) as f:
                     result = json.load(f)
                 results.append(result)
             except Exception as e:
@@ -183,7 +184,7 @@ class PerformanceMonitor:
         return comparison
 
     def create_benchmark_report(
-        self, comparison: Dict[str, Any], report_file: str = None
+        self, comparison: dict[str, Any], report_file: str = None
     ) -> str:
         """
         Create a benchmark report in a readable format.

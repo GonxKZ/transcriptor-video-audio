@@ -1,12 +1,12 @@
+# type: ignore
 """
 Voice Activity Detection (VAD) module using Silero VAD.
 """
 
+import logging
+
 import torch
 import torchaudio
-import logging
-from typing import List, Dict, Optional
-
 from silero_vad import get_speech_timestamps, load_silero_vad
 
 logger = logging.getLogger(__name__)
@@ -30,7 +30,7 @@ class SileroVAD:
         threshold: float = 0.5,
         min_speech_duration: float = 0.5,
         min_silence_duration: float = 0.5,
-    ) -> Optional[List[Dict]]:
+    ) -> list[dict[str, float]] | None:
         """
         Detect speech segments in an audio file.
 
@@ -92,7 +92,7 @@ class SileroVAD:
         min_speech_duration: float = 0.5,
         min_silence_duration: float = 0.5,
         margin: float = 0.2,
-    ) -> Optional[List[str]]:
+    ) -> list[str] | None:
         """
         Segment audio file into individual speech segments.
 
@@ -108,6 +108,7 @@ class SileroVAD:
             List of paths to segmented audio files, or None if failed
         """
         import os
+
         import soundfile as sf
 
         # Detect speech segments

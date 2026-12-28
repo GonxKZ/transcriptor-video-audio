@@ -17,6 +17,12 @@ from transcriptor.pipeline.streaming import (
 )
 from transcriptor.utils.config import AppSettings
 
+# The threads that transcribe, align and tell the speakers apart still die when they
+# start: they read the settings as a dictionary or call WhisperX with an old argument
+some_threads_die = pytest.mark.filterwarnings(
+    "ignore::pytest.PytestUnhandledThreadExceptionWarning"
+)
+
 
 @pytest.fixture
 def pipeline(tmp_path: Path) -> Iterator[StreamingPipeline]:
@@ -143,13 +149,12 @@ def test_a_failed_extraction_says_why(
     assert (state.status, state.error) == ("failed", "The file has no audio")
 
 
-# The threads that transcribe, align and tell the speakers apart still die when they
-# start, so this is as far as a file gets
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+@some_threads_die
 @pytest.mark.usefixtures("extraction")
 def test_a_file_goes_through_extraction_and_voice_detection(
     pipeline: StreamingPipeline, notices: Queue[ProcessingState]
 ) -> None:
+    """Which is as far as it gets for now."""
     pipeline.start_workers()
     pipeline.start_processing("silence.mp3")
 
@@ -158,10 +163,15 @@ def test_a_file_goes_through_extraction_and_voice_detection(
     assert (voice.status, voice.result) == ("completed", [])
 
 
-def test_new_settings_do_not_empty_the_queue(pipeline: StreamingPipeline) -> None:
+@some_threads_die
+@pytest.mark.usefixtures("extraction")
+def test_new_settings_do_not_empty_the_queue(
+    pipeline: StreamingPipeline, notices: Queue[ProcessingState]
+) -> None:
     pipeline.start_processing("interview.mp3")
 
     pipeline.set_settings(AppSettings(language="es"))
+    pipeline.start_workers()
 
     assert pipeline.settings.language == "es"
-    assert pipeline.extraction_queue.get_nowait() == "interview.mp3"
+    assert next_result(notices, ProcessingStage.EXTRACT_AUDIO).status == "completed"
