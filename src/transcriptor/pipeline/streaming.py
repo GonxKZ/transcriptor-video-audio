@@ -101,7 +101,7 @@ class StreamingPipeline:
         """
         self.workspace_dir = Path(workspace_dir)
         self.settings = settings
-        self.workspace_dir.mkdir(exist_ok=True)
+        self.workspace_dir.mkdir(parents=True, exist_ok=True)
 
         self.max_workers = max_workers
         self.gpu_devices = gpu_devices or ["cuda:0"] if self._has_cuda() else ["cpu"]

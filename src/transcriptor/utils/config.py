@@ -8,6 +8,8 @@ from typing import Optional, Dict, Any
 from dataclasses import dataclass, asdict
 from pathlib import Path
 
+from .paths import settings_file
+
 
 @dataclass
 class AppSettings:
@@ -50,13 +52,7 @@ class ConfigManager:
 
     def __init__(self, config_path: Optional[str] = None):
         """Initialize configuration manager."""
-        if config_path is None:
-            # Use user's home directory for config
-            config_dir = Path.home() / ".transcriptor"
-            config_dir.mkdir(exist_ok=True)
-            self.config_path = config_dir / "settings.json"
-        else:
-            self.config_path = Path(config_path)
+        self.config_path = Path(config_path) if config_path else settings_file()
 
         self.settings = AppSettings()
         self.load_settings()
@@ -79,6 +75,7 @@ class ConfigManager:
     def save_settings(self) -> bool:
         """Save settings to file."""
         try:
+            self.config_path.parent.mkdir(parents=True, exist_ok=True)
             with open(self.config_path, "w") as f:
                 json.dump(self.settings.to_dict(), f, indent=2)
             return True

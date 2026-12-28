@@ -27,6 +27,7 @@ from PySide6.QtGui import QAction, QIcon, QPalette, QColor, QFont
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
 from ..audio.preprocessor import AudioPreprocessor
 from ..utils.config import ConfigManager
+from ..utils.paths import jobs_dir
 from .tour import TourManager, ContextualHelp
 from .editor import TranscriptionEditor, Segment, Word
 from .fluent_design import FluentDesignSystem
@@ -489,7 +490,7 @@ class MainWindow(QMainWindow):
         self.config_manager = ConfigManager()
         self.settings = self.config_manager.settings
         self.pipeline = StreamingPipeline(
-            workspace_dir=os.path.join(os.getcwd(), "workspace"), settings=self.settings
+            workspace_dir=str(jobs_dir()), settings=self.settings
         )
         self.audio_player = AudioPlayer()
         self.current_file = None
@@ -944,7 +945,8 @@ class MainWindow(QMainWindow):
 
         # Start tour automatically for new users with a smoother introduction
         if self.config_manager.settings.show_guided_tours:
-            QTimer.singleShot(2000, self.tour_manager.start_tour)
+            # Given the window, the timer dies with it
+            QTimer.singleShot(2000, self, self.tour_manager.start_tour)
 
     def export_srt(self):
         """Export transcription to SRT file."""
@@ -995,8 +997,7 @@ class MainWindow(QMainWindow):
             # Re-initialize the pipeline with new settings
             self.pipeline.stop_workers()
             self.pipeline = StreamingPipeline(
-                workspace_dir=os.path.join(os.getcwd(), "workspace"),
-                settings=self.settings,
+                workspace_dir=str(jobs_dir()), settings=self.settings
             )
             self.pipeline.set_progress_callback(self.progress_updated.emit)
             self.pipeline.set_completion_callback(
