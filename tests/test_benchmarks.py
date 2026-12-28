@@ -2,16 +2,11 @@
 Tests for the performance monitoring module.
 """
 
-import sys
-import os
 import pytest
 import tempfile
 from pathlib import Path
 
-# Add src to path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
-
-from transcriptor.utils.performance import PerformanceMonitor, PerformanceTimer
+from benchmarks.metrics import PerformanceMonitor, PerformanceTimer
 
 
 class TestPerformanceMonitor:
@@ -128,7 +123,3 @@ class TestPerformanceTimer:
         # Test minutes
         formatted = timer.format_time(125.5)
         assert "m" in formatted
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])

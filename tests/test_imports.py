@@ -21,7 +21,7 @@ HEAVY = {"PySide6", "torch", "faster_whisper"}
         "transcriptor.utils.config",
     ],
 )
-def test_light_modules_do_not_load_qt_or_the_models(module):
+def test_light_modules_do_not_load_qt_or_the_models(module: str) -> None:
     code = f"import sys, {module}; print(*sys.modules)"
     loaded = subprocess.run(
         [sys.executable, "-c", code],

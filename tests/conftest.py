@@ -1,49 +1,89 @@
-"""Pieces that several test files share."""
+"""What every test gets: a home folder of its own, no network and no screen."""
 
+import os
 import socket
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
 
 import pytest
+from pytestqt.qtbot import QtBot
+
+if TYPE_CHECKING:
+    from transcriptor.ui.main_window import MainWindow
+
+# Before Qt starts, so that no window appears on the screen of whoever runs the tests
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 
-@pytest.fixture
-def empty_home(monkeypatch, tmp_path):
-    """A user who has just installed the program: no settings and no models."""
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
-    monkeypatch.setenv("USERPROFILE", str(home))
-    for variable in ("TRANSCRIPTOR_HOME", "XDG_CACHE_HOME", "TORCH_HOME", "HF_HOME"):
-        monkeypatch.delenv(variable, raising=False)
+def uses_models(request: pytest.FixtureRequest) -> bool:
+    """Tell the tests that download a model from the rest."""
+    return request.node.get_closest_marker("model") is not None
+
+
+@pytest.fixture(autouse=True)
+def home(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path_factory: pytest.TempPathFactory,
+    request: pytest.FixtureRequest,
+) -> Path:
+    """A user who has just installed the application: no settings and no models.
+
+    The tests that use a model find the ones that the real user has downloaded.
+    """
+    home = tmp_path_factory.mktemp("home")
+    monkeypatch.setenv("TRANSCRIPTOR_HOME", str(home / ".transcriptor"))
+    if not uses_models(request):
+        monkeypatch.setenv("HOME", str(home))
+        monkeypatch.setenv("USERPROFILE", str(home))
+        for variable in ("HF_HOME", "TORCH_HOME", "XDG_CACHE_HOME"):
+            monkeypatch.delenv(variable, raising=False)
     return home
 
 
+@pytest.fixture(autouse=True)
+def refused_hosts(
+    monkeypatch: pytest.MonkeyPatch, request: pytest.FixtureRequest
+) -> list[str]:
+    """Refuse what goes out to the network, and write down where it was going."""
+    refused: list[str] = []
+    if uses_models(request):
+        return refused
+
+    connect, connect_ex = socket.socket.connect, socket.socket.connect_ex
+    getaddrinfo = socket.getaddrinfo
+
+    def check(host: str) -> None:
+        if host not in {"localhost", "127.0.0.1", "::1"}:
+            refused.append(host)
+            raise OSError(f"The tests cannot use the network, and this needs {host}")
+
+    # The address is a tuple, or the path of a socket that lives in this computer
+    def guarded_connect(self: socket.socket, address: Any) -> None:
+        if isinstance(address, tuple):
+            check(address[0])
+        connect(self, address)
+
+    def guarded_connect_ex(self: socket.socket, address: Any) -> int:
+        if isinstance(address, tuple):
+            check(address[0])
+        return connect_ex(self, address)
+
+    def guarded_getaddrinfo(host: str, *args: Any, **kwargs: Any) -> Any:
+        check(host)
+        return getaddrinfo(host, *args, **kwargs)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded_connect)
+    monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
+    monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
+    return refused
+
+
 @pytest.fixture
-def no_network(monkeypatch):
-    """Refuse every connection, and fail the test that asks for one."""
-    attempts = []
-
-    def refuse(_socket, address):
-        attempts.append(address)
-        raise OSError(f"the tests cannot use the network: {address}")
-
-    def refuse_name(host, *_args, **_kwargs):
-        refuse(None, host)
-
-    monkeypatch.setattr(socket.socket, "connect", refuse)
-    monkeypatch.setattr(socket.socket, "connect_ex", refuse)
-    monkeypatch.setattr(socket, "getaddrinfo", refuse_name)
-    yield
-    assert attempts == []
-
-
-@pytest.fixture
-def window(qtbot, monkeypatch, tmp_path):
-    """The main window, without the voice detector or the threads of the pipeline."""
+def window(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> "MainWindow":
+    """The main window, without the threads that work on the files."""
     from transcriptor.pipeline.streaming import StreamingPipeline
     from transcriptor.ui.main_window import MainWindow
 
-    monkeypatch.setenv("TRANSCRIPTOR_HOME", str(tmp_path / "data"))
-    monkeypatch.setattr("transcriptor.pipeline.streaming.SileroVAD", lambda: None)
     monkeypatch.setattr(StreamingPipeline, "start_workers", lambda self: None)
 
     window = MainWindow()

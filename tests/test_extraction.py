@@ -1,7 +1,9 @@
 """Turning any audio or video file into the WAV that the pipeline reads."""
 
 import shutil
+import subprocess
 import wave
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -13,14 +15,14 @@ from transcriptor.audio.extraction import (
 )
 from transcriptor.audio.preprocessor import AudioPreprocessor
 
+FFMPEG = shutil.which("ffmpeg")
 needs_ffmpeg = pytest.mark.skipif(
-    not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
-    reason="FFmpeg is not installed",
+    not (FFMPEG and shutil.which("ffprobe")), reason="FFmpeg is not installed"
 )
 
 
 @pytest.fixture
-def stereo_file(tmp_path):
+def stereo_file(tmp_path: Path) -> Path:
     """Two seconds of a 440 Hz tone, in stereo and at 44.1 kHz."""
     tone = 0.1 * np.sin(2 * np.pi * 440 * np.arange(2 * 44100) / 44100)
     path = tmp_path / "grabación.wav"
@@ -32,9 +34,11 @@ def stereo_file(tmp_path):
 
 @needs_ffmpeg
 @pytest.mark.parametrize("normalize", [False, True])
-def test_writes_a_mono_wav_of_16_khz_and_nothing_else(tmp_path, stereo_file, normalize):
+def test_writes_a_mono_wav_of_16_khz_and_nothing_else(
+    tmp_path: Path, stereo_file: Path, normalize: bool
+) -> None:
     target = tmp_path / "work" / "audio.wav"
-    progress = []
+    progress: list[float] = []
 
     audio = extract_audio(
         stereo_file, target, normalize=normalize, on_progress=progress.append
@@ -53,9 +57,21 @@ def test_writes_a_mono_wav_of_16_khz_and_nothing_else(tmp_path, stereo_file, nor
 
 
 @needs_ffmpeg
+def test_takes_the_sound_out_of_a_video(tmp_path: Path) -> None:
+    video = tmp_path / "interview.mp4"
+    one_second = "-f lavfi -i testsrc -f lavfi -i sine -t 1 -c:v mpeg4 -c:a aac"
+    assert FFMPEG is not None
+    subprocess.run([FFMPEG, "-v", "error", *one_second.split(), video], check=True)
+
+    audio = extract_audio(video, tmp_path / "audio.wav", normalize=True)
+
+    assert audio.duration == pytest.approx(1.0, abs=0.1)
+
+
+@needs_ffmpeg
 def test_a_failed_normalization_is_told_and_keeps_the_audio(
-    monkeypatch, tmp_path, stereo_file
-):
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, stereo_file: Path
+) -> None:
     monkeypatch.setattr(AudioPreprocessor, "normalize_loudness", lambda *_: None)
 
     audio = extract_audio(stereo_file, tmp_path / "audio.wav", normalize=True)
@@ -64,7 +80,7 @@ def test_a_failed_normalization_is_told_and_keeps_the_audio(
     assert audio.warnings == ("The volume could not be normalized",)
 
 
-def test_a_file_that_cannot_be_read_leaves_nothing_behind(tmp_path):
+def test_a_file_that_cannot_be_read_leaves_nothing_behind(tmp_path: Path) -> None:
     target = tmp_path / "work" / "audio.wav"
 
     with pytest.raises(ExtractionError, match="^Audio extraction failed$"):
@@ -73,14 +89,18 @@ def test_a_file_that_cannot_be_read_leaves_nothing_behind(tmp_path):
     assert list(target.parent.iterdir()) == []
 
 
-def test_a_folder_that_cannot_be_written_is_an_extraction_error(tmp_path, stereo_file):
+def test_a_folder_that_cannot_be_written_is_an_extraction_error(
+    tmp_path: Path, stereo_file: Path
+) -> None:
     (tmp_path / "file").touch()
 
     with pytest.raises(ExtractionError, match="^Audio extraction failed$"):
         extract_audio(stereo_file, tmp_path / "file" / "audio.wav")
 
 
-def test_a_cancelled_extraction_writes_nothing(tmp_path, stereo_file):
+def test_a_cancelled_extraction_writes_nothing(
+    tmp_path: Path, stereo_file: Path
+) -> None:
     target = tmp_path / "work" / "audio.wav"
 
     with pytest.raises(ExtractionCancelled):

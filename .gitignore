@@ -15,6 +15,9 @@ __pycache__/
 .idea/
 .vscode/
 
+# Audio and transcriptions that earlier versions left in the current folder
+workspace/
+
 # Build artifacts
 build/
 dist/

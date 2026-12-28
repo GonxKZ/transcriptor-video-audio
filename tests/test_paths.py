@@ -1,11 +1,15 @@
 """Where the application keeps what it writes."""
 
+from pathlib import Path
+
 import pytest
 
 from transcriptor.utils.paths import data_dir, jobs_dir, logs_dir, settings_file
 
 
-def test_everything_goes_to_the_folder_that_the_user_chooses(monkeypatch, tmp_path):
+def test_everything_goes_to_the_folder_that_the_user_chooses(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
     monkeypatch.setenv("TRANSCRIPTOR_HOME", str(tmp_path / "chosen"))
 
     assert data_dir() == tmp_path / "chosen"
@@ -15,22 +19,20 @@ def test_everything_goes_to_the_folder_that_the_user_chooses(monkeypatch, tmp_pa
 
 
 @pytest.mark.parametrize("unset", [True, False], ids=["unset", "empty"])
-def test_by_default_everything_goes_to_the_home_folder(monkeypatch, tmp_path, unset):
-    monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setenv("USERPROFILE", str(tmp_path))
+def test_by_default_everything_goes_to_the_home_folder(
+    monkeypatch: pytest.MonkeyPatch, home: Path, unset: bool
+) -> None:
     if unset:
-        monkeypatch.delenv("TRANSCRIPTOR_HOME", raising=False)
+        monkeypatch.delenv("TRANSCRIPTOR_HOME")
     else:
         monkeypatch.setenv("TRANSCRIPTOR_HOME", "")
 
-    assert data_dir() == tmp_path / ".transcriptor"
-    assert jobs_dir() == tmp_path / ".transcriptor" / "jobs"
+    assert data_dir() == home / ".transcriptor"
+    assert jobs_dir() == home / ".transcriptor" / "jobs"
 
 
-def test_asking_where_a_folder_is_does_not_create_it(monkeypatch, tmp_path):
-    monkeypatch.setenv("TRANSCRIPTOR_HOME", str(tmp_path / "chosen"))
-
+def test_asking_where_a_folder_is_does_not_create_it(home: Path) -> None:
     for folder in (data_dir, settings_file, jobs_dir, logs_dir):
         folder()
 
-    assert list(tmp_path.iterdir()) == []
+    assert list(home.iterdir()) == []

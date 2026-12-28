@@ -89,6 +89,21 @@ DEP002 = ["av", "ctranslate2"]
 # Used by transcription/onnx_backend.py, a module that nothing imports
 DEP003 = ["onnxruntime"]
 
+[tool.pytest]
+minversion = "9.0"
+testpaths = ["tests"]
+# Unknown marks and options are errors
+strict = true
+addopts = ["-m", "not model"]
+markers = ["model: downloads a real model, so it needs the network"]
+qt_api = "pyside6"
+filterwarnings = [
+    # torchaudio announces what 2.9 will change, but whisperx keeps it in 2.8
+    "ignore:In 2.9, this function:UserWarning",
+    # pyannote looks for the libraries of FFmpeg, which no test needs
+    "ignore:\\s*torchcodec is not installed correctly:UserWarning",
+]
+
 [tool.ruff]
 line-length = 88
 

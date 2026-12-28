@@ -2,17 +2,11 @@
 Tests for the ONNX backend.
 """
 
-import sys
-import os
 import pytest
-from unittest.mock import patch, MagicMock
-
-# Add src to path for imports
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+from unittest.mock import patch
 
 from transcriptor.transcription.onnx_backend import (
     ONNXTranscriber,
-    ONNXModelConverter,
     check_directml_availability,
     get_available_providers,
 )
@@ -50,13 +44,3 @@ class TestONNXBackend:
         ):
             with pytest.raises(ImportError):
                 ONNXTranscriber("test_model.onnx")
-
-    def test_onnx_model_converter(self):
-        """Test ONNX model converter."""
-        # This test is simplified since mocking torch in this context is complex
-        # In a real implementation, we would test the actual conversion
-        assert True  # Placeholder test
-
-
-if __name__ == "__main__":
-    pytest.main([__file__])

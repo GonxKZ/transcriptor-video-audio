@@ -1,9 +1,11 @@
 """The steps between adding a file and reading its transcription."""
 
 import wave
+from collections.abc import Iterator
 from dataclasses import replace
 from pathlib import Path
 from queue import Queue
+from typing import Any
 
 import pytest
 
@@ -17,29 +19,33 @@ from transcriptor.utils.config import AppSettings
 
 
 @pytest.fixture
-def pipeline(tmp_path):
+def pipeline(tmp_path: Path) -> Iterator[StreamingPipeline]:
     pipeline = StreamingPipeline(str(tmp_path / "jobs"), AppSettings())
     yield pipeline
     pipeline.stop_workers()
 
 
 @pytest.fixture
-def notices(pipeline):
+def notices(pipeline: StreamingPipeline) -> Queue[ProcessingState]:
     """What the window would hear. Copies, because the pipeline reuses its states."""
-    received = Queue()
-    pipeline.set_progress_callback(lambda state: received.put(replace(state)))
+    received: Queue[ProcessingState] = Queue()
+
+    def listen(state: ProcessingState) -> None:
+        received.put(replace(state))
+
+    pipeline.set_progress_callback(listen)
     return received
 
 
 @pytest.fixture
-def extraction(monkeypatch):
+def extraction(monkeypatch: pytest.MonkeyPatch) -> None:
     """A stand-in for FFmpeg that writes one second of silence for any file."""
 
-    def extract_silence(source, target, **_options):
+    def extract_silence(source: str, target: Path, **_: Any) -> ExtractedAudio:
         with wave.open(str(target), "wb") as file:
             file.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
             file.writeframes(bytes(32000))
-        return ExtractedAudio(path=Path(target), duration=1.0)
+        return ExtractedAudio(path=target, duration=1.0)
 
     monkeypatch.setattr(
         "transcriptor.pipeline.streaming.extract_audio", extract_silence
@@ -47,14 +53,16 @@ def extraction(monkeypatch):
 
 
 @pytest.fixture
-def broken_extraction(monkeypatch):
-    def fail(source, target, **_options):
+def broken_extraction(monkeypatch: pytest.MonkeyPatch) -> None:
+    def fail(source: str, target: Path, **_: Any) -> ExtractedAudio:
         raise ExtractionError("The file has no audio")
 
     monkeypatch.setattr("transcriptor.pipeline.streaming.extract_audio", fail)
 
 
-def next_result(notices, stage):
+def next_result(
+    notices: Queue[ProcessingState], stage: ProcessingStage
+) -> ProcessingState:
     """Return the notice that ends a stage, passing over the ones before it."""
     while True:
         state = notices.get(timeout=20)
@@ -62,7 +70,9 @@ def next_result(notices, stage):
             return state
 
 
-def test_a_state_is_the_same_after_saving_and_loading_it(pipeline):
+def test_a_state_is_the_same_after_saving_and_loading_it(
+    pipeline: StreamingPipeline,
+) -> None:
     state = ProcessingState(
         file_path="interview.mp3",
         stage=ProcessingStage.TRANSCRIPTION,
@@ -81,18 +91,24 @@ def test_a_state_is_the_same_after_saving_and_loading_it(pipeline):
     assert pipeline.load_state("interview.mp3", ProcessingStage.EXPORT) is None
 
 
-def test_prepare_audio_tells_where_the_wav_is(pipeline, notices, extraction):
+@pytest.mark.usefixtures("extraction")
+def test_prepare_audio_tells_where_the_wav_is(
+    pipeline: StreamingPipeline, notices: Queue[ProcessingState]
+) -> None:
     pipeline.prepare_audio("interview.mp3")
 
     state = next_result(notices, ProcessingStage.EXTRACT_AUDIO)
     assert (state.file_path, state.status) == ("interview.mp3", "completed")
-    with wave.open(state.result) as audio:
+    with wave.open(str(state.result)) as audio:
         assert audio.getnframes() == 16000
 
 
+@pytest.mark.usefixtures("extraction")
 def test_prepare_audio_uses_the_wav_that_is_already_there(
-    pipeline, notices, extraction, request
-):
+    pipeline: StreamingPipeline,
+    notices: Queue[ProcessingState],
+    request: pytest.FixtureRequest,
+) -> None:
     pipeline.prepare_audio("interview.mp3")
     first = next_result(notices, ProcessingStage.EXTRACT_AUDIO)
     request.getfixturevalue("broken_extraction")
@@ -103,20 +119,24 @@ def test_prepare_audio_uses_the_wav_that_is_already_there(
     assert (second.status, second.result) == ("completed", first.result)
 
 
+@pytest.mark.usefixtures("extraction")
 def test_prepare_audio_extracts_again_a_wav_that_has_been_deleted(
-    pipeline, notices, extraction
-):
+    pipeline: StreamingPipeline, notices: Queue[ProcessingState]
+) -> None:
     pipeline.prepare_audio("interview.mp3")
-    Path(next_result(notices, ProcessingStage.EXTRACT_AUDIO).result).unlink()
+    wav = Path(str(next_result(notices, ProcessingStage.EXTRACT_AUDIO).result))
+    wav.unlink()
 
     pipeline.prepare_audio("interview.mp3")
 
-    state = next_result(notices, ProcessingStage.EXTRACT_AUDIO)
-    assert state.status == "completed"
-    assert Path(state.result).exists()
+    assert next_result(notices, ProcessingStage.EXTRACT_AUDIO).status == "completed"
+    assert wav.exists()
 
 
-def test_a_failed_extraction_says_why(pipeline, notices, broken_extraction):
+@pytest.mark.usefixtures("broken_extraction")
+def test_a_failed_extraction_says_why(
+    pipeline: StreamingPipeline, notices: Queue[ProcessingState]
+) -> None:
     pipeline.prepare_audio("interview.mp3")
 
     state = next_result(notices, ProcessingStage.EXTRACT_AUDIO)
@@ -126,9 +146,10 @@ def test_a_failed_extraction_says_why(pipeline, notices, broken_extraction):
 # The threads that transcribe, align and tell the speakers apart still die when they
 # start, so this is as far as a file gets
 @pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+@pytest.mark.usefixtures("extraction")
 def test_a_file_goes_through_extraction_and_voice_detection(
-    pipeline, notices, extraction
-):
+    pipeline: StreamingPipeline, notices: Queue[ProcessingState]
+) -> None:
     pipeline.start_workers()
     pipeline.start_processing("silence.mp3")
 
@@ -137,7 +158,7 @@ def test_a_file_goes_through_extraction_and_voice_detection(
     assert (voice.status, voice.result) == ("completed", [])
 
 
-def test_new_settings_do_not_empty_the_queue(pipeline):
+def test_new_settings_do_not_empty_the_queue(pipeline: StreamingPipeline) -> None:
     pipeline.start_processing("interview.mp3")
 
     pipeline.set_settings(AppSettings(language="es"))
