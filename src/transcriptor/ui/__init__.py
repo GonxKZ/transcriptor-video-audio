@@ -1,6 +1,7 @@
 """
 UI package for the transcriptor application.
 """
+
 from .main_window import MainWindow
 from .tour import TourManager, ContextualHelp
 
