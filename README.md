@@ -29,14 +29,15 @@ Cada punto tiene su prueba en `tests/`. En cada cambio se pasan en Ubuntu 24.04,
 
 Necesitas:
 
+- Git, para descargar el código.
 - [uv](https://docs.astral.sh/uv/getting-started/installation/), que instala las bibliotecas y, si hace falta, Python. Sirven Python 3.12 y 3.13. Con 3.14 no se puede, porque WhisperX aún no lo admite.
 - FFmpeg, con `ffmpeg` y `ffprobe` en el `PATH`. Sin él la ventana se abre, pero no lee ningún archivo.
 - Sitio en el disco. En Linux se descarga cerca de 1 GB, que instalado ocupa unos 3.
 
-A un Ubuntu 24.04 con escritorio le faltan FFmpeg y una biblioteca que usa Qt:
+A un Ubuntu 24.04 con escritorio le faltan Git, FFmpeg y una biblioteca que usa Qt:
 
 ```bash
-sudo apt-get install ffmpeg libxcb-cursor0
+sudo apt-get install git ffmpeg libxcb-cursor0
 ```
 
 Y en cualquier sistema:
