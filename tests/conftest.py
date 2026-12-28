@@ -1,5 +1,6 @@
 """What every test gets: a home folder of its own, no network and no screen."""
 
+import gc
 import os
 import socket
 from pathlib import Path
@@ -14,6 +15,11 @@ if TYPE_CHECKING:
 
 # Before Qt starts, so that no window appears on the screen of whoever runs the tests
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+# Python collects garbage in whatever thread it is running. In one of the pipeline's, it
+# destroys what is left of the window of another test, and PySide6 can then block the
+# whole process. The application has a single window, which lasts until it ends
+gc.disable()
 
 # Where a socket connects: a host and a port, or a file of this computer
 type Address = tuple[Any, ...] | str | bytes
