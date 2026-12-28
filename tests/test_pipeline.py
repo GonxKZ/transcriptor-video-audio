@@ -7,7 +7,9 @@ from pathlib import Path
 from queue import Queue
 from typing import Any
 
+import numpy as np
 import pytest
+from numpy.typing import NDArray
 
 from transcriptor.audio.extraction import ExtractedAudio, ExtractionError
 from transcriptor.pipeline.streaming import (
@@ -16,6 +18,8 @@ from transcriptor.pipeline.streaming import (
     StreamingPipeline,
 )
 from transcriptor.utils.config import AppSettings
+
+from .fakes.voice import RATE, save, spoken_vowels
 
 # The threads that transcribe, align and tell the speakers apart still die when they
 # start: they read the settings as a dictionary or call WhisperX with an old argument
@@ -43,19 +47,22 @@ def notices(pipeline: StreamingPipeline) -> Queue[ProcessingState]:
     return received
 
 
+def always_extract(
+    samples: NDArray[np.float64], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Put in the place of FFmpeg something that finds the same sound in any file."""
+
+    def extract(source: str, target: Path, **_: Any) -> ExtractedAudio:
+        save(target, samples)
+        return ExtractedAudio(path=target, duration=len(samples) / RATE)
+
+    monkeypatch.setattr("transcriptor.pipeline.streaming.extract_audio", extract)
+
+
 @pytest.fixture
 def extraction(monkeypatch: pytest.MonkeyPatch) -> None:
     """A stand-in for FFmpeg that writes one second of silence for any file."""
-
-    def extract_silence(source: str, target: Path, **_: Any) -> ExtractedAudio:
-        with wave.open(str(target), "wb") as file:
-            file.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
-            file.writeframes(bytes(32000))
-        return ExtractedAudio(path=target, duration=1.0)
-
-    monkeypatch.setattr(
-        "transcriptor.pipeline.streaming.extract_audio", extract_silence
-    )
+    always_extract(np.zeros(RATE), monkeypatch)
 
 
 @pytest.fixture
@@ -174,6 +181,27 @@ def test_a_file_goes_through_extraction_and_voice_detection(
     assert next_result(notices, ProcessingStage.EXTRACT_AUDIO).status == "completed"
     voice = next_result(notices, ProcessingStage.VAD_SEGMENTATION)
     assert (voice.status, voice.result) == ("completed", [])
+
+
+@some_threads_die
+def test_the_silence_around_the_voice_is_left_out(
+    pipeline: StreamingPipeline,
+    notices: Queue[ProcessingState],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    silence = np.zeros(2 * RATE)
+    always_extract(np.concatenate([silence, spoken_vowels(), silence]), monkeypatch)
+    pipeline.start_workers()
+
+    pipeline.start_processing("vowels.mp3")
+
+    voice = next_result(notices, ProcessingStage.VAD_SEGMENTATION)
+    assert voice.result
+    [segment] = voice.result
+    with wave.open(segment) as audio:
+        seconds = audio.getnframes() / audio.getframerate()
+    # The vowels last one second, and the segment keeps some silence at each side
+    assert 1.0 < seconds < 2.0
 
 
 @some_threads_die

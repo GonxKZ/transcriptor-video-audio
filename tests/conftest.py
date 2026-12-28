@@ -2,7 +2,9 @@
 
 import gc
 import os
+import shutil
 import socket
+import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -85,6 +87,21 @@ def refused_hosts(
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
     return refused
+
+
+@pytest.fixture
+def video(tmp_path: Path) -> Path:
+    """One second of a test card with a tone, whose peaks reach an eighth of the scale.
+
+    FFmpeg makes it, so the tests that ask for it are skipped where it is missing.
+    """
+    program = shutil.which("ffmpeg")
+    if not (program and shutil.which("ffprobe")):
+        pytest.skip("FFmpeg is not installed")
+    path = tmp_path / "interview.mp4"
+    one_second = "-f lavfi -i testsrc -f lavfi -i sine -t 1 -c:v mpeg4 -c:a aac"
+    subprocess.run([program, "-v", "error", *one_second.split(), path], check=True)
+    return path
 
 
 @pytest.fixture

@@ -9,6 +9,13 @@ from pytestqt.qtbot import QtBot
 
 from transcriptor.pipeline.streaming import ProcessingStage, ProcessingState
 from transcriptor.ui.main_window import MainWindow
+from transcriptor.utils.config import ConfigManager
+
+# The threads that transcribe, align and tell the speakers apart still die when they
+# start: they read the settings as a dictionary or call WhisperX with an old argument
+some_threads_die = pytest.mark.filterwarnings(
+    "ignore::pytest.PytestUnhandledThreadExceptionWarning"
+)
 
 
 def test_fits_in_the_screen(window: MainWindow) -> None:
@@ -19,6 +26,38 @@ def test_the_work_is_kept_in_the_folder_of_the_user(
     window: MainWindow, home: Path
 ) -> None:
     assert window.pipeline.workspace_dir == home / ".transcriptor" / "jobs"
+
+
+def test_works_with_the_settings_that_were_saved(
+    request: pytest.FixtureRequest,
+) -> None:
+    config = ConfigManager()
+    config.settings.model_size = "tiny"
+    assert config.save_settings()
+
+    window: MainWindow = request.getfixturevalue("window")
+
+    assert window.pipeline.settings.model_size == "tiny"
+
+
+@some_threads_die
+def test_adding_a_video_ends_in_the_drawing_of_its_sound(
+    qtbot: QtBot, video: Path
+) -> None:
+    """The whole way, with FFmpeg and with the threads that work on the files."""
+    window = MainWindow()
+    qtbot.addWidget(window)
+    waveform = window.process_panel.waveform
+
+    window.project_area.file_added.emit(str(video))
+    qtbot.waitUntil(lambda: waveform.audio_data is not None, timeout=60_000)
+
+    samples = waveform.audio_data
+    assert samples is not None
+    assert samples.shape == pytest.approx((16000,), abs=1600)
+    assert waveform.sample_rate == 16000
+    # The peaks of the video reach an eighth, and changing the volume doubles them
+    assert samples.max() > 0.2
 
 
 def test_draws_the_audio_of_the_file_that_was_added(
@@ -48,9 +87,7 @@ def test_draws_the_audio_of_the_file_that_was_added(
     assert loudest != silence
 
 
-# The threads that transcribe, align and tell the speakers apart still die when they
-# start: they read the settings as a dictionary or call WhisperX with an old argument
-@pytest.mark.filterwarnings("ignore::pytest.PytestUnhandledThreadExceptionWarning")
+@some_threads_die
 def test_opens_and_closes_with_no_network_and_no_models(
     qtbot: QtBot, refused_hosts: list[str]
 ) -> None:

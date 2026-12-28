@@ -1,7 +1,6 @@
 """Turning any audio or video file into the WAV that the pipeline reads."""
 
 import shutil
-import subprocess
 import wave
 from pathlib import Path
 
@@ -15,9 +14,9 @@ from transcriptor.audio.extraction import (
 )
 from transcriptor.audio.preprocessor import AudioPreprocessor
 
-FFMPEG = shutil.which("ffmpeg")
 needs_ffmpeg = pytest.mark.skipif(
-    not (FFMPEG and shutil.which("ffprobe")), reason="FFmpeg is not installed"
+    not (shutil.which("ffmpeg") and shutil.which("ffprobe")),
+    reason="FFmpeg is not installed",
 )
 
 
@@ -56,13 +55,7 @@ def test_writes_a_mono_wav_of_16_khz_and_nothing_else(
     assert (np.abs(samples).max() > 5000) == normalize
 
 
-@needs_ffmpeg
-def test_takes_the_sound_out_of_a_video(tmp_path: Path) -> None:
-    video = tmp_path / "interview.mp4"
-    one_second = "-f lavfi -i testsrc -f lavfi -i sine -t 1 -c:v mpeg4 -c:a aac"
-    assert FFMPEG is not None
-    subprocess.run([FFMPEG, "-v", "error", *one_second.split(), video], check=True)
-
+def test_takes_the_sound_out_of_a_video(tmp_path: Path, video: Path) -> None:
     audio = extract_audio(video, tmp_path / "audio.wav", normalize=True)
 
     assert audio.duration == pytest.approx(1.0, abs=0.1)
