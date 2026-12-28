@@ -20,7 +20,7 @@ class AppSettings:
     apply_noise_suppression: bool = False
 
     # Transcription settings
-    model_size: str = "large-v3"  # tiny, base, small, medium, large-v3
+    model_size: str = "auto"  # auto, tiny, base, small, medium, large-v3
     language: Optional[str] = None  # None for auto-detection
     beam_size: int = 5
     temperature: float = 0.0
@@ -31,7 +31,7 @@ class AppSettings:
     hf_token: Optional[str] = None
 
     # Backend settings
-    backend: str = "cuda"  # cuda, cpu, directml
+    backend: str = "auto"  # auto, cuda, cpu
 
     # UI settings
     theme: str = "auto"  # auto, light, dark

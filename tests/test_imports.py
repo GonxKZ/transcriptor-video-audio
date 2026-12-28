@@ -13,7 +13,14 @@ import pytest
 HEAVY = {"PySide6", "torch", "faster_whisper"}
 
 
-@pytest.mark.parametrize("module", ["transcriptor.__main__"])
+@pytest.mark.parametrize(
+    "module",
+    [
+        "transcriptor.__main__",
+        "transcriptor.audio.extraction",
+        "transcriptor.utils.config",
+    ],
+)
 def test_light_modules_do_not_load_qt_or_the_models(module):
     code = f"import sys, {module}; print(*sys.modules)"
     loaded = subprocess.run(

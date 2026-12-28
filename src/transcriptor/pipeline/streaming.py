@@ -15,11 +15,12 @@ import threading
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import time
 
-from ..audio.preprocessor import AudioPreprocessor
+from ..audio.extraction import ExtractionError, extract_audio
 from ..audio.vad import SileroVAD
 from ..transcription.faster_whisper import FasterWhisperTranscriber
 from ..transcription.aligner import WhisperXAligner
 from ..transcription.diarizer import PyannoteDiarizer
+from ..utils.config import AppSettings
 
 logger = logging.getLogger(__name__)
 
@@ -47,6 +48,9 @@ class ProcessingState:
     result: Optional[Any] = None
     error: Optional[str] = None
     timestamp: float = 0.0
+    overall: Optional[float] = None  # of the whole job, 0.0 to 1.0
+    message: Optional[str] = None  # for the user
+    details: Optional[Dict[str, Any]] = None  # language, model, device, warnings...
 
     def to_dict(self) -> Dict:
         """Convert to dictionary for serialization."""
@@ -58,6 +62,9 @@ class ProcessingState:
             "result": self.result,
             "error": self.error,
             "timestamp": self.timestamp,
+            "overall": self.overall,
+            "message": self.message,
+            "details": self.details,
         }
 
     @classmethod
@@ -117,7 +124,6 @@ class StreamingPipeline:
         self.segments_dir.mkdir(exist_ok=True)
 
         # Initialize components
-        self.preprocessor = AudioPreprocessor(str(self.temp_dir))
         self.vad = SileroVAD()
 
         # Thread pools
@@ -171,6 +177,17 @@ class StreamingPipeline:
             callback: Function to call when processing completes (file_path, result)
         """
         self.completion_callback = callback
+
+    def set_settings(self, settings: AppSettings):
+        """
+        Change the settings that the next job will read.
+
+        The files that are already in the queue stay there.
+
+        Args:
+            settings: Settings of the application
+        """
+        self.settings = settings
 
     def get_state_file_path(self, file_path: str, stage: ProcessingStage) -> Path:
         """
@@ -253,6 +270,60 @@ class StreamingPipeline:
         # Add to extraction queue
         self.extraction_queue.put(file_path)
 
+    def prepare_audio(self, file_path: str):
+        """
+        Extract the audio of a file, or find what is already there, and nothing else.
+
+        It works in its own thread. The progress callback receives the extraction
+        stage: completed, with the path of the WAV as its result, or failed.
+
+        Args:
+            file_path: Path to the input audio/video file
+        """
+        threading.Thread(
+            target=self._prepare_audio, args=(file_path,), daemon=True
+        ).start()
+
+    def _prepare_audio(self, file_path: str):
+        """Tell where the audio of a file is, extracting it if needed."""
+        state = self.load_state(file_path, ProcessingStage.EXTRACT_AUDIO)
+        if state and state.status == "completed" and os.path.exists(state.result):
+            self._publish(state)
+        else:
+            self._extract(file_path)
+
+    def _publish(self, state: ProcessingState):
+        """Save a state and tell it to whoever is listening."""
+        self.save_state(state)
+        if self.progress_callback:
+            self.progress_callback(state)
+
+    def _extract(self, file_path: str) -> ProcessingState:
+        """Extract the audio of a file and return how it went."""
+        state = ProcessingState(
+            file_path=file_path,
+            stage=ProcessingStage.EXTRACT_AUDIO,
+            status="running",
+            progress=0.0,
+            timestamp=time.time(),
+        )
+        self._publish(state)
+
+        try:
+            audio = extract_audio(
+                file_path, self.temp_dir / f"{Path(file_path).stem}.wav", normalize=True
+            )
+        except ExtractionError as e:
+            state.status = "failed"
+            state.error = str(e)
+        else:
+            state.status = "completed"
+            state.progress = 1.0
+            state.result = str(audio.path)
+        state.timestamp = time.time()
+        self._publish(state)
+        return state
+
     def _extraction_worker(self):
         """Worker for audio extraction stage."""
         while True:
@@ -273,43 +344,9 @@ class StreamingPipeline:
                     self.extraction_queue.task_done()
                     continue
 
-                # Update state to running
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.EXTRACT_AUDIO,
-                    status="running",
-                    progress=0.0,
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Process audio extraction
-                processed_path = self.preprocessor.process_audio_pipeline(
-                    file_path, normalize=True, denoise=False
-                )
-
-                if processed_path:
-                    # Update state to completed
-                    state.status = "completed"
-                    state.progress = 1.0
-                    state.result = processed_path
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-
+                if self._extract(file_path).status == "completed":
                     # Add to next stage
                     self.vad_queue.put(file_path)
-                else:
-                    # Update state to failed
-                    state.status = "failed"
-                    state.error = "Audio extraction failed"
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
 
                 self.extraction_queue.task_done()
 

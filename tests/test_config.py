@@ -13,6 +13,12 @@ def data_folder(monkeypatch, tmp_path):
     return folder
 
 
+def test_the_first_start_leaves_the_model_and_the_device_to_the_program(data_folder):
+    settings = ConfigManager().settings
+
+    assert (settings.model_size, settings.backend) == ("auto", "auto")
+
+
 def test_a_saved_setting_is_read_by_the_next_start(data_folder):
     config = ConfigManager()
     config.settings.model_size = "tiny"

@@ -25,7 +25,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtGui import QAction, QIcon, QPalette, QColor, QFont
 from PySide6.QtCore import Qt, Signal, QTimer, QSize
-from ..audio.preprocessor import AudioPreprocessor
+from ..audio.extraction import MEDIA_EXTENSIONS
 from ..utils.config import ConfigManager
 from ..utils.paths import jobs_dir
 from .tour import TourManager, ContextualHelp
@@ -36,6 +36,8 @@ from ..audio.player import AudioPlayer
 from ..pipeline.streaming import StreamingPipeline, ProcessingState, ProcessingStage
 from .waveform_widget import WaveformWidget
 from .settings_dialog import SettingsDialog
+
+MEDIA_FILTER = f"Audio/Video Files ({' '.join(f'*{e}' for e in MEDIA_EXTENSIONS)})"
 
 
 class ThemeManager:
@@ -337,7 +339,7 @@ class ProjectArea(QWidget):
             self,
             "Select Audio or Video File",
             "",
-            "Audio/Video Files (*.mp3 *.wav *.mp4 *.mov *.avi *.mkv *.flac *.m4a *.aac *.ogg *.wma *.flv *.webm)",
+            MEDIA_FILTER,
         )
 
         if file_path:
@@ -751,7 +753,7 @@ class MainWindow(QMainWindow):
             self,
             "Select Audio or Video File",
             "",
-            "Audio/Video Files (*.mp3 *.wav *.mp4 *.mov *.avi *.mkv *.flac *.m4a *.aac *.ogg *.wma *.flv *.webm)",
+            MEDIA_FILTER,
         )
 
         if file_path:
