@@ -10,6 +10,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - `TRANSCRIPTOR_HOME` chooses the folder for the settings and the extracted audio.
 - `uv.lock` records the exact version of every dependency.
 - Every change is checked on Linux and Windows, from the format of the code to the installed wheel.
+- A dependency cannot come in with a licence that is not in `.github/accepted-licences.toml`.
 
 ### Changed
 

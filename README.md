@@ -78,6 +78,7 @@ Las pruebas no usan la red, los modelos ni tus ajustes, y en Linux no necesitan 
 | `src/transcriptor/ui` | La ventana, el editor y el recorrido guiado |
 | `src/transcriptor/utils` | Los ajustes y las carpetas del usuario |
 | `benchmarks` | Mide la velocidad y la tasa de palabras equivocadas |
+| `tools` | Comprueba que la licencia de cada dependencia está aceptada |
 
 [Por qué cada dependencia está en la versión que está](docs/decisiones/0001-dependencias.md) explica los topes de `pyproject.toml`. Los cambios se apuntan en [CHANGELOG.md](CHANGELOG.md), y los fallos de seguridad se avisan como dice [SECURITY.md](SECURITY.md).
 
@@ -88,3 +89,5 @@ Las pruebas no usan la red, los modelos ni tus ajustes, y en Linux no necesitan 
 MIT: Copyright (c) 2025 Gonzalo García Lama. El texto está en [LICENSE](LICENSE).
 
 La interfaz usa Qt a través de PySide6, que se reparte con licencia LGPLv3. El modelo con el que WhisperX sitúa las palabras en español ([VoxPopuli](https://github.com/facebookresearch/voxpopuli#license)) tiene licencia CC BY-NC 4.0, que no permite el uso comercial. Hoy el programa no lo descarga.
+
+El CI falla si una dependencia trae una licencia que no está en [`accepted-licences.toml`](.github/accepted-licences.toml), que también explica las excepciones.
