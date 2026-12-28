@@ -83,7 +83,8 @@ class AudioPreprocessor:
 
         except ffmpeg.Error as e:
             logger.error(
-                f"FFmpeg error: {e.stderr.decode() if e.stderr else 'Unknown error'}"
+                "FFmpeg error: "
+                f"{e.stderr.decode(errors='replace') if e.stderr else 'Unknown error'}"
             )
             return None
         except Exception as e:
@@ -150,7 +151,7 @@ class AudioPreprocessor:
         except ffmpeg.Error as e:
             logger.error(
                 "FFmpeg error during normalization: "
-                f"{e.stderr.decode() if e.stderr else 'Unknown error'}"
+                f"{e.stderr.decode(errors='replace') if e.stderr else 'Unknown error'}"
             )
             return None
         except Exception as e:
@@ -203,7 +204,7 @@ class AudioPreprocessor:
         except ffmpeg.Error as e:
             logger.error(
                 "FFmpeg error during noise suppression: "
-                f"{e.stderr.decode() if e.stderr else 'Unknown error'}"
+                f"{e.stderr.decode(errors='replace') if e.stderr else 'Unknown error'}"
             )
             return None
         except Exception as e:

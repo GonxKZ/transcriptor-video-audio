@@ -5,6 +5,7 @@ import socket
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+import ffmpeg
 import pytest
 from pytestqt.qtbot import QtBot
 
@@ -78,6 +79,23 @@ def refused_hosts(
     monkeypatch.setattr(socket.socket, "connect_ex", guarded_connect_ex)
     monkeypatch.setattr(socket, "getaddrinfo", guarded_getaddrinfo)
     return refused
+
+
+@pytest.fixture
+def complaint_in_latin_1(monkeypatch: pytest.MonkeyPatch) -> None:
+    """An FFmpeg that finds the audio of any file and then fails.
+
+    It repeats the title of the file just as it is stored, and old ones are in Latin-1.
+    """
+
+    def find_audio(_source: str) -> dict[str, list[dict[str, str]]]:
+        return {"streams": [{"codec_type": "audio"}]}
+
+    def fail(*_args: Any, **_options: Any) -> None:
+        raise ffmpeg.Error("ffmpeg", b"", "title: Declaración".encode("latin-1"))
+
+    monkeypatch.setattr(ffmpeg, "probe", find_audio)
+    monkeypatch.setattr(ffmpeg, "run", fail)
 
 
 @pytest.fixture

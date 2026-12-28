@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 
 - faster-whisper can open files again. It does not work with PyAV 19, which every new installation was getting.
 - The application opens with no Internet connection, and from a folder where it cannot write.
+- The window says that a file has failed also when its title is in Latin-1. Until now it stayed at "running".
 
 ### Removed
 

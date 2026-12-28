@@ -149,6 +149,19 @@ def test_a_failed_extraction_says_why(
     assert (state.status, state.error) == ("failed", "The file has no audio")
 
 
+@pytest.mark.usefixtures("complaint_in_latin_1")
+def test_prepare_audio_tells_that_ffmpeg_has_failed(
+    pipeline: StreamingPipeline, notices: Queue[ProcessingState], tmp_path: Path
+) -> None:
+    recording = tmp_path / "interview.wav"
+    recording.touch()
+
+    pipeline.prepare_audio(str(recording))
+
+    state = next_result(notices, ProcessingStage.EXTRACT_AUDIO)
+    assert (state.status, state.error) == ("failed", "Audio extraction failed")
+
+
 @some_threads_die
 @pytest.mark.usefixtures("extraction")
 def test_a_file_goes_through_extraction_and_voice_detection(
