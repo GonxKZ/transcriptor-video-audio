@@ -7,6 +7,8 @@ import torchaudio
 import logging
 from typing import List, Dict, Optional
 
+from silero_vad import get_speech_timestamps, load_silero_vad
+
 logger = logging.getLogger(__name__)
 
 
@@ -18,36 +20,9 @@ class SileroVAD:
     helping to segment audio into meaningful chunks for transcription.
     """
 
-    def __init__(self, model_url: Optional[str] = None):
-        """
-        Initialize Silero VAD.
-
-        Args:
-            model_url: Optional custom model URL
-        """
-        self.model = None
-        self.utils = None
-        self.model_url = model_url
-        self._load_model()
-
-    def _load_model(self):
-        """Load the Silero VAD model."""
-        try:
-            if self.model_url:
-                self.model, self.utils = torch.hub.load(
-                    repo_or_dir=self.model_url, model="silero_vad", force_reload=False
-                )
-            else:
-                self.model, self.utils = torch.hub.load(
-                    repo_or_dir="snakers4/silero-vad",
-                    model="silero_vad",
-                    force_reload=False,
-                )
-
-            logger.info("Silero VAD model loaded successfully")
-        except Exception as e:
-            logger.error(f"Failed to load Silero VAD model: {e}")
-            raise
+    def __init__(self):
+        """Load the model that comes inside the silero-vad package."""
+        self.model = load_silero_vad()
 
     def detect_speech(
         self,
@@ -81,9 +56,6 @@ class SileroVAD:
             # Convert to mono if needed
             if wav.shape[0] > 1:
                 wav = torch.mean(wav, dim=0, keepdim=True)
-
-            # Get speech timestamps function from utils
-            get_speech_timestamps = self.utils[0]
 
             # Detect speech segments
             speech_timestamps = get_speech_timestamps(
