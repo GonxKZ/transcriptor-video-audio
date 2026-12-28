@@ -2,7 +2,8 @@
 
 The process that runs the engine imports the start-up module again, and the
 tools read the settings without opening a window. Neither should wait for Qt or
-for the libraries of the models.
+for the libraries of the models. Some of those libraries report how they are used
+if they load before the package has turned it off.
 """
 
 import subprocess
@@ -11,6 +12,7 @@ import sys
 import pytest
 
 HEAVY = {"PySide6", "torch", "faster_whisper"}
+THEY_REPORT = {"huggingface_hub", "onnxruntime", "pyannote"}
 
 
 @pytest.mark.parametrize(
@@ -31,4 +33,4 @@ def test_light_modules_do_not_load_qt_or_the_models(module: str) -> None:
         check=True,
     ).stdout.split()
 
-    assert HEAVY.isdisjoint(loaded)
+    assert (HEAVY | THEY_REPORT).isdisjoint(loaded)

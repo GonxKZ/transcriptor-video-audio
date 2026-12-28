@@ -58,6 +58,12 @@ Todo va a la carpeta `.transcriptor` de tu usuario, o a la que diga la variable 
 - `settings.json` son los ajustes.
 - `jobs/` guarda el sonido de cada archivo que añades, entero y cortado en tramos. El programa no lo borra: hazlo tú si la grabación es delicada.
 
+## Qué sale de tu ordenador
+
+Nada: ni las grabaciones, ni el texto, ni cómo usas el programa. ONNX Runtime, pyannote.audio y las bibliotecas de Hugging Face informan de su uso a quien las hace si nadie lo impide, y el programa lo apaga antes de cargarlas. Si ya has puesto tú `ORT_DISABLE_TELEMETRY`, `PYANNOTE_METRICS_ENABLED` o `HF_HUB_DISABLE_TELEMETRY`, respeta lo que digan.
+
+Lo único que tendrá que descargar son los modelos, la primera vez que hagan falta. Hoy no llega a pedir ninguno.
+
 ## Desarrollo
 
 `uv sync` instala también las herramientas. El CI pasa estas cuatro órdenes:

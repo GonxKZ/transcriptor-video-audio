@@ -34,3 +34,4 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 ### Security
 
 - The voice detector comes from the installed `silero-vad` package. Until now the application downloaded its code from GitHub and ran it every time it started.
+- The makers of ONNX Runtime, pyannote.audio and the Hugging Face libraries are not told how the application is used. The three libraries report it unless somebody turns it off.
