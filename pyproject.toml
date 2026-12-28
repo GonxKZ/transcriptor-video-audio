@@ -40,6 +40,10 @@ dependencies = [
     "whisperx>=3.8.6,<3.9",
 ]
 
+[project.gui-scripts]
+# Not transcriptor.main: the child processes import this module, and that one loads Qt
+transcriptor = "transcriptor.__main__:main"
+
 [project.urls]
 Repository = "https://github.com/GonxKZ/transcriptor-video-audio"
 Changelog = "https://github.com/GonxKZ/transcriptor-video-audio/blob/main/CHANGELOG.md"
