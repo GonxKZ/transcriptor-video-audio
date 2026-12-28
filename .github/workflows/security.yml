@@ -10,6 +10,12 @@ on:
 permissions:
   contents: read
 
+# The default is bash too, but without pipefail: a step would go on when what fails
+# comes before a pipe
+defaults:
+  run:
+    shell: bash
+
 env:
   UV_VERSION: "0.14.0"
 
@@ -45,7 +51,8 @@ jobs:
         run: |
           uv export --locked --all-groups --no-emit-project --no-hashes --quiet |
             sed 's/+cpu//' > "$RUNNER_TEMP/requirements.txt"
-          awk -v today="$(date +%F)" \
+          today="$(date +%F)"
+          awk -v today="$today" \
             '/^[A-Z]/ && $2 >= today { print "--ignore-vuln", $1 }' \
             .github/accepted-advisories.txt |
             xargs uv run --locked --only-group security pip-audit --strict \
@@ -69,7 +76,11 @@ jobs:
       - name: Run actionlint
         env:
           ACTIONLINT: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-        run: docker run --rm --volume "$PWD:/repo:ro" --workdir /repo "$ACTIONLINT" -color
+          # Not even bash with pipefail sees what fails inside the "$(...)" of another command
+          SHELLCHECK_OPTS: --enable=check-extra-masked-returns
+        run: |
+          docker run --rm --volume "$PWD:/repo:ro" --workdir /repo \
+            --env SHELLCHECK_OPTS "$ACTIONLINT" -color
 
   codeql:
     name: CodeQL (${{ matrix.language }})

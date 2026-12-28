@@ -12,6 +12,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The default is bash too, but without pipefail: a step would go on when what fails
+# comes before a pipe
+defaults:
+  run:
+    shell: bash
+
 env:
   UV_VERSION: "0.14.0"
 
@@ -68,10 +74,10 @@ jobs:
         env:
           QT_QPA_PLATFORM: ${{ runner.os == 'Windows' && 'windows' || 'offscreen' }}
       - name: The tests leave nothing behind
-        shell: bash
         run: |
           test ! -e ~/.transcriptor
-          test -z "$(git status --porcelain)"
+          left="$(git status --porcelain)"
+          test -z "$left"
 
   wheel:
     name: Wheel (${{ matrix.os }})
@@ -81,9 +87,6 @@ jobs:
         os: [ubuntu-24.04, windows-2025]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
-    defaults:
-      run:
-        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
