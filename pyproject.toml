@@ -1,33 +1,60 @@
 [project]
 name = "transcriptor-video-audio"
 version = "0.1.0"
-description = "Aplicación de transcripción de video y audio con Whisper y PySide6."
+description = "Aplicación de escritorio, en desarrollo, para transcribir vídeo y audio con Whisper en el propio equipo."
+readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Gonzalo García Lama" }]
-requires-python = ">=3.12"
+keywords = ["audio", "subtítulos", "transcripción", "vídeo", "whisper"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: End Users/Desktop",
+    "Operating System :: Microsoft :: Windows",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
+# whisperx has no release for Python 3.14
+requires-python = ">=3.12,<3.14"
 dependencies = [
-    "PySide6-Essentials>=6.8,<7",
+    # faster-whisper 1.2.1 cannot open any file with PyAV 19
+    "av>=18,<19",
+    "ctranslate2>=4.5,<5",
+    "faster-whisper>=1.2.1,<2",
+    "ffmpeg-python==0.2.0",
+    "numpy>=2",
+    # whisperx 3.8.6 does not say so, but its main branch already excludes 4.2
+    "pyannote.audio>=4.0,<4.2",
+    "pyqtgraph>=0.13",
     "PySide6-Addons>=6.8,<7",
-    "faster-whisper",
-    "torch",
-    "ffmpeg-python",
-    "pyannote.audio",
-    "whisperx",
-    "silero-vad",
-    "jiwer",
-    "pyqtgraph",
-    "soundfile",
-    "onnxruntime-directml; sys_platform == 'win32'"
+    "PySide6-Essentials>=6.8,<7",
+    "silero-vad>=6,<7",
+    "soundfile>=0.13",
+    # The only torch that whisperx 3.8 accepts
+    "torch==2.8.*",
+    "torchaudio==2.8.*",
+    "whisperx>=3.8.6,<3.9",
 ]
 
-[project.optional-dependencies]
+[project.urls]
+Repository = "https://github.com/GonxKZ/transcriptor-video-audio"
+Changelog = "https://github.com/GonxKZ/transcriptor-video-audio/blob/main/CHANGELOG.md"
+Issues = "https://github.com/GonxKZ/transcriptor-video-audio/issues"
+
+[dependency-groups]
 dev = [
+    "deptry",
+    "hypothesis",
+    "jiwer",
+    "pyinstaller",
+    "pyright",
     "pytest",
     "pytest-qt",
-    "pyinstaller",
-    "nuitka",
-    "ruff"
+    "ruff",
 ]
 
 [build-system]
@@ -37,5 +64,33 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.uv]
+# whisperx brings torchvision, and the one on PyPI does not load next to this torch
+constraint-dependencies = ["torchvision==0.23.*"]
+
+# The torch without CUDA: the whole environment takes 3 GB instead of 8
+[tool.uv.sources]
+torch = { index = "pytorch-cpu" }
+torchaudio = { index = "pytorch-cpu" }
+torchvision = { index = "pytorch-cpu" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.deptry.per_rule_ignores]
+# Listed only to keep faster-whisper away from the versions that break it
+DEP002 = ["av", "ctranslate2"]
+# Used by transcription/onnx_backend.py, a module that nothing imports
+DEP003 = ["onnxruntime"]
+
 [tool.ruff]
 line-length = 88
+
+[tool.ruff.lint]
+# Written down because the default set changes from one version of ruff to the next
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "PT", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
