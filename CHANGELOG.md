@@ -22,7 +22,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Not
 - The extracted audio goes to `~/.transcriptor/jobs` and no longer to a `workspace` folder wherever the application was started.
 - The settings start with `auto` as the model and the device, in place of `large-v3` and `cuda`.
 - Python 3.12 and 3.13 are the only versions accepted, because WhisperX does not support 3.14.
-- A normal installation has 31 packages instead of 117. PyTorch, WhisperX and pyannote.audio, which nothing uses yet, are now in the extras `align` and `speakers`, and PyTorch comes without CUDA.
+- A normal installation has 31 packages instead of 114. PyTorch, WhisperX and pyannote.audio, which nothing uses yet, are now in the extras `align` and `speakers`, and PyTorch comes without CUDA.
 
 ### Fixed
 

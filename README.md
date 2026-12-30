@@ -22,9 +22,10 @@ Las pruebas se pasan en cada cambio en Ubuntu 24.04, con Python 3.12 y 3.13, y e
 
 ## Qué falta
 
+- **Corregir el texto.** El editor deja escribir, pero los cambios se pierden: los subtítulos salen con lo que reconoció el programa.
 - **Cambiar los ajustes desde la ventana.** El diálogo no se abre. Hasta que lo haga, se cambian a mano en `settings.json`.
 - **Decir quién habla y afinar el momento de cada palabra.** Los dos ajustes existen, pero el programa todavía no les hace caso.
-- **Grabaciones largas.** El programa prepara el sonido entero de una vez, y una hora pide unos 3 GB de memoria.
+- **Grabaciones largas.** El programa prepara el sonido entero de una vez, y una hora pide unos 4 GB de memoria.
 - **Usar una tarjeta NVIDIA.** El programa la busca, y si no consigue usarla sigue con el procesador. Las bibliotecas que necesita se instalan con `uv sync --extra cuda` (1,4 GB, con la licencia propia de NVIDIA), pero falta comprobar con una tarjeta de verdad que las encuentra. Con una tarjeta AMD o Intel se usa el procesador: [por qué, y por dónde empezar a cambiarlo](docs/decisiones/0004-sin-motor-onnx.md).
 - **Quitar el ruido.** El ajuste existe, pero no hace nada.
 - **Instalarse en Windows.** Las recetas de PyInstaller e Inno Setup (`transcriptor.spec` y `transcriptor.iss`) no dan todavía un programa que arranque.

@@ -59,7 +59,7 @@ Seguir desde una frase no da siempre el mismo texto que hacerlo de una vez: Whis
 
 [`FasterWhisperTranscriber`](../src/transcriptor/transcription/faster_whisper.py) recibe el sonido entero, no cortado en tramos. Así Whisper sabe de qué se venía hablando y no pierde respuestas cortas como «Sí» o «No». Pide siempre dos cosas juntas: que un filtro quite los silencios (`vad_filter`) y el tiempo de cada palabra (`word_timestamps`). Con una sola, lo que viene después de un silencio largo sale con el tiempo equivocado. Como Whisper no oye esos silencios, a veces junta en una frase lo que hay a los dos lados, y el programa la vuelve a cortar por ahí.
 
-Para preparar el sonido entero hacen falta unos 3 GB de memoria por cada hora de grabación.
+Para preparar el sonido entero hacen falta unos 4 GB de memoria por cada hora de grabación. Es lo que llegó a pedir el proceso con una hora de voz y el modelo más pequeño.
 
 [`devices.py`](../src/transcriptor/transcription/devices.py) elige dónde trabaja: en una tarjeta NVIDIA, si la hay y nadie ha pedido lo contrario, o en el procesador. Si la tarjeta falla al cargar el modelo o a mitad de un archivo, el procesador hace lo que queda, y el trabajo termina con un aviso. Las pruebas sustituyen la tarjeta por una imitación. Con una de verdad está por comprobar.
 
