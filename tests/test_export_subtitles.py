@@ -72,7 +72,8 @@ def said(*parts: tuple[str, float, float]) -> Segment:
         length = (end - start) / len(text.split())
         for number, word in enumerate(text.split()):
             begins = start + number * length
-            words.append(Word(word, begins, begins + length))
+            # faster-whisper gives them with the space that goes before
+            words.append(Word(f" {word}", begins, begins + length))
     text = " ".join(text for text, _, _ in parts)
     return Segment(parts[0][1], parts[-1][2], text, tuple(words))
 
