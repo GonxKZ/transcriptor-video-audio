@@ -2,7 +2,7 @@
 
 import sys
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 
 import pytest
 from PySide6.QtCore import Qt, QTimer
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton, QWidge
 from pytestqt.qtbot import QtBot
 
 from transcriptor.ui.error_dialog import Messenger, show_error
+from transcriptor.ui.theme import make_stylesheet
 from transcriptor.utils import logs
 
 TRACE = 'Traceback (most recent call last):\n  File "a.py", line 1\nKeyError: 1'
@@ -122,12 +123,30 @@ def test_the_keyboard_reaches_the_two_buttons(qtbot: QtBot) -> None:
     assert sorted(names) == ["Close", "Copy details"]
 
 
+@pytest.fixture(params=["", make_stylesheet("light")], ids=["bare", "as the window"])
+def look(qapp: QApplication, request: pytest.FixtureRequest) -> Iterator[None]:
+    """What the application wears before it has a window, and once it has one."""
+    before = qapp.styleSheet()
+    qapp.setStyleSheet(request.param)
+    yield
+    qapp.setStyleSheet(before)
+
+
+@pytest.mark.usefixtures("look")
+@pytest.mark.parametrize("reads", [False, True])
 @pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Escape])
-def test_a_key_closes_it(key: Qt.Key, qtbot: QtBot) -> None:
+def test_a_key_closes_it(key: Qt.Key, reads: bool, qtbot: QtBot) -> None:
+    """Also when somebody has clicked on the text, which takes the focus."""
     still_open: list[bool] = []
 
     def press_the_key(dialog: QDialog) -> None:
-        QTest.keyClick(dialog, key)
+        dialog.activateWindow()
+        assert QTest.qWaitForWindowActive(dialog)
+        if reads:
+            [text] = [label for label in dialog.findChildren(QLabel) if label.text()]
+            QTest.mouseClick(text, Qt.MouseButton.LeftButton)
+            assert dialog.focusWidget() == text
+        QTest.keyClick(dialog.focusWidget() or dialog, key)
         still_open.append(dialog.isVisible())
 
     with_the_dialog(press_the_key)
