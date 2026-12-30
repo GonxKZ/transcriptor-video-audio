@@ -52,10 +52,12 @@ class _Outline(QGraphicsItem):
     It has to appear again under the line each time that this one moves.
     """
 
-    def __init__(self, peaks: Peaks, view: Any) -> None:
+    def __init__(self, peaks: Peaks, view: Any, owner: QWidget) -> None:
         super().__init__()
         self._peaks = peaks
         self._view = view
+        # The palette of the view is another one when the program has a style sheet
+        self._owner = owner
         level = max(-float(peaks.lowest.min()), float(peaks.highest.max()), QUIETEST)
         self._bounds = QRectF(0, -level, peaks.duration, 2 * level)
         self._picture = QPixmap()
@@ -76,7 +78,7 @@ class _Outline(QGraphicsItem):
         # To the pixels of the screen, which may be smaller than those of the window
         transform = painter.deviceTransform()
         area = transform.mapRect(visible).toAlignedRect()
-        color = color_of(self._view.getViewWidget(), QPalette.ColorRole.Highlight)
+        color = color_of(self._owner, QPalette.ColorRole.Highlight)
         if self._drawn_for != (transform, area, color):
             self._picture = self._draw(transform, area, color)
             self._drawn_for = (transform, area, color)
@@ -189,7 +191,7 @@ class WaveformWidget(QWidget):
         elif outcome:
             self._duration = outcome.duration
             if outcome.duration:
-                self._outline = _Outline(outcome, self._plot.vb)
+                self._outline = _Outline(outcome, self._plot.vb, self)
                 self._plot.addItem(self._outline)
                 self._plot.enableAutoRange()
             self.loaded.emit(outcome.duration)

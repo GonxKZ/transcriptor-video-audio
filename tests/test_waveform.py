@@ -8,8 +8,10 @@ import wave
 from collections.abc import Callable, Iterator
 from itertools import pairwise
 from pathlib import Path
+from typing import Any
 
 import numpy as np
+import pyqtgraph as pg
 import pytest
 from numpy.typing import ArrayLike, NDArray
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
@@ -384,6 +386,23 @@ def test_only_the_left_button_chooses_a_position(
     assert len(clicked) == 1
 
 
+def test_a_moment_can_be_chosen_again_at_once(
+    qtbot: QtBot, widget: WaveformWidget, tmp_path: Path
+) -> None:
+    """To hear a word again, somebody clicks twice where it is."""
+    clicked: list[float] = []
+    widget.position_clicked.connect(clicked.append)
+    load(qtbot, widget, save(tmp_path / "audio.wav", 1, 1))
+    part, point = target(widget, 300, 100)
+
+    QTest.mouseClick(part, LEFT, pos=point)
+    QTest.mouseDClick(part, LEFT, pos=point)
+    QTest.mouseRelease(part, LEFT, pos=point)
+
+    assert len(clicked) == 2
+    assert clicked[0] == clicked[1]
+
+
 def test_the_menu_has_no_options_without_effect(
     qtbot: QtBot, widget: WaveformWidget, tmp_path: Path
 ) -> None:
@@ -464,14 +483,10 @@ def test_the_sound_can_be_moved_out_of_the_view_and_back(
     whole = painted(widget, WAVE)
 
     drag(qtbot, widget, 10, 640)
-    edge = columns(painted(widget, WAVE), 0.7)[0]
-    assert edge > 600
-    # Qt still asks for the drawing when it is a couple of pixels out of the view
-    for beyond in range(4):
-        away = 10 + widget.width() + beyond - int(edge)
-        drag(qtbot, widget, 10, away)
-        assert not painted(widget, WAVE).any()
-        drag(qtbot, widget, away, 10)
+    assert 0 < columns(painted(widget, WAVE), 0.7).size < 100
+    drag(qtbot, widget, 10, 640)
+    assert not painted(widget, WAVE).any()
+    drag(qtbot, widget, 640, 10)
     drag(qtbot, widget, 640, 10)
 
     back = columns(painted(widget, WAVE), 0.7)
@@ -480,6 +495,32 @@ def test_the_sound_can_be_moved_out_of_the_view_and_back(
     assert clicked == []
 
 
+def test_nothing_is_drawn_when_the_sound_is_just_out_of_the_view(
+    qtbot: QtBot, widget: WaveformWidget, tmp_path: Path
+) -> None:
+    """Qt still asks for the drawing when it is a couple of pixels away."""
+    load(qtbot, widget, save(tmp_path / "audio.wav", 1))
+    plot = widget.findChild(pg.PlotWidget)
+    assert plot is not None
+    view: Any = plot.getViewBox()
+
+    for away in range(4):
+        # In seconds, and each of them takes a hundred pixels
+        start = 1 + away / 100
+        view.setXRange(start, start + view.width() / 100, padding=0)
+        assert not painted(widget, WAVE).any()
+
+
+@pytest.fixture(params=["", "QLabel { color: red }"], ids=["plain", "styled"])
+def style(request: pytest.FixtureRequest, qapp: QApplication) -> Iterator[None]:
+    """With a style sheet, Qt does not pass the palette on to what a widget has."""
+    before = qapp.styleSheet()
+    qapp.setStyleSheet(request.param)
+    yield
+    qapp.setStyleSheet(before)
+
+
+@pytest.mark.usefixtures("style")
 def test_takes_its_colors_from_the_palette_and_follows_its_changes(
     qtbot: QtBot, widget: WaveformWidget, tmp_path: Path
 ) -> None:
