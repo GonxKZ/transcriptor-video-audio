@@ -9,10 +9,16 @@ from numpy.typing import NDArray
 from PySide6.QtGui import QImage
 from pytestqt.qtbot import QtBot
 
-from transcriptor.pipeline.streaming import ProcessingStage, ProcessingState
+from transcriptor.pipeline.streaming import (
+    ProcessingStage,
+    ProcessingState,
+    StreamingPipeline,
+)
 from transcriptor.ui.main_window import MainWindow
 from transcriptor.ui.waveform_widget import WaveformWidget
 from transcriptor.utils.config import ConfigManager
+
+from .fakes.pipeline import FakePipeline
 
 # The threads that transcribe, align and tell the speakers apart still die when they
 # start: they read the settings as a dictionary or call WhisperX with an old argument
@@ -56,6 +62,7 @@ def test_fits_in_the_screen(window: MainWindow) -> None:
 def test_the_work_is_kept_in_the_folder_of_the_user(
     window: MainWindow, home: Path
 ) -> None:
+    assert isinstance(window.pipeline, StreamingPipeline)
     assert window.pipeline.workspace_dir == home / ".transcriptor" / "jobs"
 
 
@@ -68,6 +75,7 @@ def test_works_with_the_settings_that_were_saved(
 
     window: MainWindow = request.getfixturevalue("window")
 
+    assert isinstance(window.pipeline, StreamingPipeline)
     assert window.pipeline.settings.model_size == "tiny"
 
 
@@ -81,7 +89,7 @@ def test_adding_a_video_ends_in_the_drawing_of_its_sound(
     waveform = window.process_panel.waveform
     empty = picture_of(waveform)
     heard: list[ProcessingState] = []
-    window.progress_updated.connect(heard.append)
+    window.bridge.progress_updated.connect(heard.append)
 
     window.project_area.file_added.emit(str(video))
 
@@ -102,8 +110,11 @@ def test_adding_a_video_ends_in_the_drawing_of_its_sound(
 
 
 def test_draws_the_audio_of_the_file_that_was_added(
-    qtbot: QtBot, window: MainWindow, tmp_path: Path
+    qtbot: QtBot, tmp_path: Path
 ) -> None:
+    pipeline = FakePipeline()
+    window = MainWindow(pipeline=pipeline)
+    qtbot.addWidget(window)
     waveform = window.process_panel.waveform
     empty = picture_of(waveform)
     silence, loudest = bytes(800), b"\xff\x7f\x00\x80" * 200
@@ -114,15 +125,7 @@ def test_draws_the_audio_of_the_file_that_was_added(
             file.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
             file.writeframes(samples)
         window.project_area.file_added.emit(name)
-        window.progress_updated.emit(
-            ProcessingState(
-                file_path=name,
-                stage=ProcessingStage.EXTRACT_AUDIO,
-                status="completed",
-                progress=1.0,
-                result=str(wav),
-            )
-        )
+        pipeline.tell(name, ProcessingStage.EXTRACT_AUDIO, "completed", result=str(wav))
 
     add("early.wav", loudest + silence)
     qtbot.waitUntil(

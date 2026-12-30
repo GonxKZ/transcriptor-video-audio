@@ -2,6 +2,7 @@
 
 import pytest
 from PySide6.QtCore import Qt
+from PySide6.QtGui import QTextCharFormat
 from pytestqt.qtbot import QtBot
 
 from transcriptor.ui.editor import Segment, TranscriptionEditor, Word
@@ -34,3 +35,26 @@ def test_writes_the_times_as_each_format_wants(
     editor: TranscriptionEditor, vtt_format: bool, expected: str
 ) -> None:
     assert editor.format_timestamp(3661.123, vtt_format=vtt_format) == expected
+
+
+def test_only_the_words_that_may_be_wrong_have_a_color(
+    editor: TranscriptionEditor,
+) -> None:
+    def format_of(confidence: float | None) -> QTextCharFormat:
+        return editor.get_word_format(Word("2014", 0.0, 0.5, confidence))
+
+    for confidence in (None, 1.0, 0.8):
+        assert format_of(confidence) == QTextCharFormat()
+    colors = {format_of(each).foreground().color().rgb() for each in (0.7, 0.3)}
+    assert len(colors) == 2
+
+
+def test_the_words_of_each_speaker_have_their_own_background(
+    editor: TranscriptionEditor,
+) -> None:
+    speakers = ["SPEAKER_00", "SPEAKER_01", "SPEAKER_02", "SPEAKER_03"]
+    formats = [
+        editor.get_word_format(Word("yes", 0.0, 0.5, None, each)) for each in speakers
+    ]
+
+    assert len({format.background().color().rgb() for format in formats}) == 4

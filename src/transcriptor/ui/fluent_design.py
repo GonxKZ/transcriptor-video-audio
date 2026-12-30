@@ -5,6 +5,7 @@ Design principles.
 """
 
 from PySide6.QtGui import QColor, QFont
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 class FluentDesignSystem:
@@ -28,6 +29,19 @@ class FluentDesignSystem:
             "error": QColor(196, 43, 28),  # #C42B1C
             "success": QColor(17, 128, 52),  # #118034
             "warning": QColor(218, 165, 32),  # #DAA520
+            # What is written over the colors above
+            "on_primary": QColor(255, 255, 255),  # #FFFFFF
+            "on_primary_hover": QColor(255, 255, 255),  # #FFFFFF, and when pressed
+            "on_error": QColor(255, 255, 255),  # #FFFFFF
+            # The words that may be wrong, and what goes behind those of each speaker
+            "doubtful": QColor(140, 84, 0),  # #8C5400
+            "very_doubtful": QColor(168, 28, 16),  # #A81C10
+            "speaker_0": QColor(200, 230, 255),  # #C8E6FF
+            "speaker_1": QColor(255, 230, 200),  # #FFE6C8
+            "speaker_2": QColor(230, 255, 200),  # #E6FFC8
+            "speaker_other": QColor(240, 240, 240),  # #F0F0F0
+            "playing": QColor(255, 255, 0),  # #FFFF00
+            "on_playing": QColor(0, 0, 0),  # #000000
         },
         # Dark Theme
         "dark": {
@@ -44,6 +58,20 @@ class FluentDesignSystem:
             "error": QColor(255, 117, 102),  # #FF7566
             "success": QColor(60, 180, 90),  # #3CB45A
             "warning": QColor(230, 190, 70),  # #E6BE46
+            # What is written over the colors above. White cannot be read on the light
+            # blues, nor on the red
+            "on_primary": QColor(255, 255, 255),  # #FFFFFF
+            "on_primary_hover": QColor(0, 0, 0),  # #000000, and when pressed
+            "on_error": QColor(0, 0, 0),  # #000000
+            # The words that may be wrong, and what goes behind those of each speaker
+            "doubtful": QColor(230, 190, 70),  # #E6BE46
+            "very_doubtful": QColor(255, 150, 140),  # #FF968C
+            "speaker_0": QColor(20, 52, 80),  # #143450
+            "speaker_1": QColor(76, 50, 20),  # #4C3214
+            "speaker_2": QColor(38, 62, 26),  # #263E1A
+            "speaker_other": QColor(60, 60, 60),  # #3C3C3C
+            "playing": QColor(255, 255, 0),  # #FFFF00
+            "on_playing": QColor(0, 0, 0),  # #000000
         },
     }
 
@@ -65,15 +93,6 @@ class FluentDesignSystem:
 
     # Border radius
     BORDER_RADIUS = {"sm": 4, "md": 8, "lg": 12, "xl": 16, "circle": 999}
-
-    # Elevation (shadows)
-    ELEVATION = {
-        "level0": "0px 0px 0px rgba(0, 0, 0, 0)",
-        "level1": "0px 2px 4px rgba(0, 0, 0, 0.1)",
-        "level2": "0px 4px 8px rgba(0, 0, 0, 0.15)",
-        "level3": "0px 8px 16px rgba(0, 0, 0, 0.2)",
-        "level4": "0px 12px 24px rgba(0, 0, 0, 0.25)",
-    }
 
     @classmethod
     def get_theme_colors(cls, theme: str = "light"):
@@ -126,3 +145,15 @@ class FluentDesignSystem:
             Border radius value in pixels
         """
         return cls.BORDER_RADIUS.get(size, cls.BORDER_RADIUS["md"])
+
+
+def panel_layout(panel: QWidget, title: str) -> QVBoxLayout:
+    """Give a panel of the window its margins and its title."""
+    layout = QVBoxLayout(panel)
+    margin = FluentDesignSystem.get_spacing("lg")
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(FluentDesignSystem.get_spacing("md"))
+    label = QLabel(title)
+    label.setObjectName("panel-title")
+    layout.addWidget(label)
+    return layout

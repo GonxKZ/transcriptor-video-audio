@@ -3,11 +3,7 @@
 Guided tours and contextual help system for the Transcriptor application.
 """
 
-import os
-import sys
 from typing import Any
-
-sys.path.append(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 from PySide6.QtCore import (
     QEasingCurve,
@@ -98,11 +94,6 @@ class CoachMark(QWidget):
 
     def setup_ui(self):
         """Set up the coach mark UI with Fluent Design."""
-        # Get theme colors
-        colors = FluentDesignSystem.get_theme_colors(
-            "dark"
-        )  # Always use dark for coach marks
-        border_radius = FluentDesignSystem.get_border_radius("lg")
         spacing_md = FluentDesignSystem.get_spacing("md")
         spacing_lg = FluentDesignSystem.get_spacing("lg")
 
@@ -118,14 +109,7 @@ class CoachMark(QWidget):
 
         # Content widget
         content_widget = QWidget()
-        content_widget.setStyleSheet(f"""
-            QWidget {{
-                background-color: {colors["surface_variant"].name()};
-                border-radius: {border_radius}px;
-                border: 1px solid {colors["outline"].name()};
-                box-shadow: {FluentDesignSystem.ELEVATION["level4"]};
-            }}
-        """)
+        content_widget.setObjectName("tour-card")
 
         content_layout = QVBoxLayout(content_widget)
         content_layout.setContentsMargins(
@@ -134,24 +118,14 @@ class CoachMark(QWidget):
 
         # Title
         title_label = QLabel(self.title)
+        title_label.setObjectName("tour-title")
         title_label.setFont(FluentDesignSystem.get_font("title_medium"))
-        title_label.setStyleSheet(f"""
-            QLabel {{
-                color: {colors["on_surface"].name()};
-                margin-bottom: {spacing_md}px;
-            }}
-        """)
         content_layout.addWidget(title_label)
 
         # Description
         desc_label = QLabel(self.description)
+        desc_label.setObjectName("tour-text")
         desc_label.setFont(FluentDesignSystem.get_font("body_medium"))
-        desc_label.setStyleSheet(f"""
-            QLabel {{
-                color: {colors["on_surface_variant"].name()};
-                margin-bottom: {spacing_lg}px;
-            }}
-        """)
         desc_label.setWordWrap(True)
         content_layout.addWidget(desc_label)
 
@@ -160,39 +134,13 @@ class CoachMark(QWidget):
         button_layout.setSpacing(spacing_md)
 
         self.skip_button = QPushButton("Skip Tour")
+        self.skip_button.setObjectName("tour-skip")
         self.skip_button.setFont(FluentDesignSystem.get_font("button"))
-        self.skip_button.setStyleSheet(f"""
-            QPushButton {{
-                background-color: transparent;
-                color: {colors["on_surface_variant"].name()};
-                border: none;
-                padding: {spacing_md}px {spacing_lg}px;
-                border-radius: {FluentDesignSystem.get_border_radius("sm")}px;
-            }}
-            QPushButton:hover {{
-                background-color: {colors["secondary"].name()};
-                color: {colors["on_surface"].name()};
-            }}
-        """)
         self.skip_button.clicked.connect(self.skip_tour)
 
         self.next_button = QPushButton("Next")
+        self.next_button.setObjectName("tour-next")
         self.next_button.setFont(FluentDesignSystem.get_font("button"))
-        self.next_button.setStyleSheet(f"""
-            QPushButton {{
-                background-color: {colors["primary"].name()};
-                color: white;
-                border: none;
-                padding: {spacing_md}px {spacing_lg}px;
-                border-radius: {FluentDesignSystem.get_border_radius("sm")}px;
-            }}
-            QPushButton:hover {{
-                background-color: {colors["primary_hover"].name()};
-            }}
-            QPushButton:pressed {{
-                background-color: {colors["primary_pressed"].name()};
-            }}
-        """)
         self.next_button.clicked.connect(self.next_step)
 
         button_layout.addWidget(self.skip_button)
@@ -281,7 +229,7 @@ class CoachMark(QWidget):
             painter.setCompositionMode(
                 QPainter.CompositionMode.CompositionMode_SourceOver
             )
-            painter.setBrush(QColor(0, 0, 0, 0))  # Transparent fill
+            painter.setBrush(Qt.BrushStyle.NoBrush)
             pen = QPen(highlight_color, 3)
             pen.setJoinStyle(Qt.PenJoinStyle.RoundJoin)
             painter.setPen(pen)
