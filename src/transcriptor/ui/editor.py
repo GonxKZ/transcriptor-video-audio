@@ -2,15 +2,10 @@
 Advanced transcription editor with WYSIWYG functionality.
 """
 
-import os
-import sys
-
-sys.path.append(os.path.join(os.path.dirname(__file__), ".."))
-
 from dataclasses import dataclass
 
-from PySide6.QtCore import QPoint, Qt, Signal
-from PySide6.QtGui import QAction, QColor, QFont, QTextCharFormat, QTextCursor
+from PySide6.QtCore import QEvent, QPoint, Qt, Signal
+from PySide6.QtGui import QAction, QFont, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (
     QHeaderView,
     QMenu,
@@ -23,6 +18,13 @@ from PySide6.QtWidgets import (
 )
 
 from .fluent_design import FluentDesignSystem
+from .theme import colors_of
+
+SPEAKERS = {
+    "SPEAKER_00": "speaker_0",
+    "SPEAKER_01": "speaker_1",
+    "SPEAKER_02": "speaker_2",
+}
 
 
 @dataclass
@@ -32,7 +34,7 @@ class Word:
     text: str
     start_time: float
     end_time: float
-    confidence: float
+    confidence: float | None  # from 0 to 1, if the engine has said it
     speaker: str | None = None
     char_start_pos: int = 0
     char_end_pos: int = 0
@@ -61,6 +63,7 @@ class TranscriptionEditor(QWidget):
         super().__init__()
         self.segments: list[Segment] = []
         self.current_segment_id: int | None = None
+        self.current_highlighted_word: Word | None = None
         self.setup_ui()
 
     def setup_ui(self):
@@ -77,14 +80,6 @@ class TranscriptionEditor(QWidget):
         # Create splitter for tree view and text editor
         splitter = QSplitter(Qt.Orientation.Horizontal)
         splitter.setHandleWidth(FluentDesignSystem.get_spacing("md"))
-        splitter.setStyleSheet(f"""
-            QSplitter::handle {{
-                background-color: {FluentDesignSystem.get_theme_colors()["outline"].name()};
-            }}
-            QSplitter::handle:hover {{
-                background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
-            }}
-        """)  # noqa: E501
         layout.addWidget(splitter)
 
         # Segments tree view
@@ -104,37 +99,6 @@ class TranscriptionEditor(QWidget):
         self.segments_tree.header().setSectionResizeMode(
             3, QHeaderView.ResizeMode.ResizeToContents
         )
-        self.segments_tree.setStyleSheet(f"""
-            QTreeWidget {{
-                background-color: {FluentDesignSystem.get_theme_colors()["surface"].name()};
-                alternate-background-color: {FluentDesignSystem.get_theme_colors()["surface_variant"].name()};
-                border: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                border-radius: {FluentDesignSystem.get_border_radius("md")}px;
-                padding: {FluentDesignSystem.get_spacing("sm")}px;
-            }}
-
-            QTreeWidget::item {{
-                padding: {FluentDesignSystem.get_spacing("sm")}px;
-                border-radius: {FluentDesignSystem.get_border_radius("sm")}px;
-            }}
-
-            QTreeWidget::item:hover {{
-                background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
-            }}
-
-            QTreeWidget::item:selected {{
-                background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
-                color: white;
-            }}
-
-            QHeaderView::section {{
-                background-color: {FluentDesignSystem.get_theme_colors()["surface_variant"].name()};
-                color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
-                padding: {FluentDesignSystem.get_spacing("sm")}px;
-                border: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                font-weight: 600;
-            }}
-        """)  # noqa: E501
         splitter.addWidget(self.segments_tree)
 
         # Text editor
@@ -143,21 +107,6 @@ class TranscriptionEditor(QWidget):
         self.text_editor.textChanged.connect(self.on_text_changed)
         self.text_editor.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.text_editor.customContextMenuRequested.connect(self.show_text_context_menu)
-        self.text_editor.setStyleSheet(f"""
-            QTextEdit {{
-                background-color: {FluentDesignSystem.get_theme_colors()["surface"].name()};
-                color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
-                border: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                border-radius: {FluentDesignSystem.get_border_radius("md")}px;
-                padding: {FluentDesignSystem.get_spacing("md")}px;
-                selection-background-color: {FluentDesignSystem.get_theme_colors()["primary"].name()};
-                selection-color: white;
-            }}
-
-            QTextEdit:focus {{
-                border: 2px solid {FluentDesignSystem.get_theme_colors()["primary"].name()};
-            }}
-        """)  # noqa: E501
         splitter.addWidget(self.text_editor)
 
         # Set initial sizes
@@ -240,34 +189,46 @@ class TranscriptionEditor(QWidget):
     def get_word_format(self, word: Word, highlighted: bool = False) -> QTextCharFormat:
         """Get the character format for a given word."""
         format = QTextCharFormat()
+        colors = colors_of(self)
 
         # Highlight format
         if highlighted:
-            format.setBackground(QColor("#FFFF00"))  # Yellow
+            format.setBackground(colors["playing"])
+            format.setForeground(colors["on_playing"])
             format.setFontWeight(QFont.Weight.Bold)
             return format
 
-        # Confidence color
-        if word.confidence < 0.5:
-            format.setForeground(QColor("red"))
-        elif word.confidence < 0.8:
-            format.setForeground(QColor("orange"))
-        else:
-            format.setForeground(QColor("black"))
+        # Confidence color. The other words have the one of the editor, also when nobody
+        # has said how sure they are
+        if word.confidence is not None and word.confidence < 0.5:
+            format.setForeground(colors["very_doubtful"])
+        elif word.confidence is not None and word.confidence < 0.8:
+            format.setForeground(colors["doubtful"])
 
         # Speaker color
         if word.speaker:
-            speaker_colors = {
-                "SPEAKER_00": QColor(200, 230, 255),  # Light blue
-                "SPEAKER_01": QColor(255, 230, 200),  # Light orange
-                "SPEAKER_02": QColor(230, 255, 200),  # Light green
-            }
-            color = speaker_colors.get(word.speaker, QColor(240, 240, 240))
-            format.setBackground(color)
-        else:
-            format.setBackground(QColor("white"))
+            format.setBackground(colors[SPEAKERS.get(word.speaker, "speaker_other")])
 
         return format
+
+    def changeEvent(self, event: QEvent) -> None:
+        """Give the words the colors of the new theme, which are part of the text."""
+        super().changeEvent(event)
+        if event.type() != QEvent.Type.PaletteChange:
+            return
+        cursor = self.text_editor.textCursor()
+        cursor.beginEditBlock()
+        for segment in self.segments:
+            for word in segment.words:
+                cursor.setPosition(word.char_start_pos)
+                # With the space behind it, which has the color of the speaker too
+                cursor.setPosition(
+                    word.char_end_pos + 1, QTextCursor.MoveMode.KeepAnchor
+                )
+                cursor.setCharFormat(self.get_word_format(word))
+        if self.current_highlighted_word:
+            self.apply_format_to_word(self.current_highlighted_word, highlighted=True)
+        cursor.endEditBlock()
 
     def highlight_word_at_time(self, time_s: float):
         """Highlight the word being spoken at a given time."""
@@ -350,29 +311,6 @@ class TranscriptionEditor(QWidget):
 
         menu = QMenu()
         menu.setFont(FluentDesignSystem.get_font("body_medium"))
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: {FluentDesignSystem.get_theme_colors()["surface"].name()};
-                border: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                border-radius: {FluentDesignSystem.get_border_radius("md")}px;
-                padding: {FluentDesignSystem.get_spacing("sm")}px 0;
-            }}
-
-            QMenu::item {{
-                padding: {FluentDesignSystem.get_spacing("sm")}px {FluentDesignSystem.get_spacing("lg")}px;
-                color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
-            }}
-
-            QMenu::item:selected {{
-                background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
-            }}
-
-            QMenu::separator {{
-                height: 1px;
-                background: {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                margin: {FluentDesignSystem.get_spacing("sm")}px 0;
-            }}
-        """)  # noqa: E501
 
         # Add actions based on item type
         data = item.data(0, Qt.ItemDataRole.UserRole)
@@ -400,29 +338,6 @@ class TranscriptionEditor(QWidget):
         """Show context menu for text editor with Fluent Design."""
         menu = self.text_editor.createStandardContextMenu()
         menu.setFont(FluentDesignSystem.get_font("body_medium"))
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: {FluentDesignSystem.get_theme_colors()["surface"].name()};
-                border: 1px solid {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                border-radius: {FluentDesignSystem.get_border_radius("md")}px;
-                padding: {FluentDesignSystem.get_spacing("sm")}px 0;
-            }}
-
-            QMenu::item {{
-                padding: {FluentDesignSystem.get_spacing("sm")}px {FluentDesignSystem.get_spacing("lg")}px;
-                color: {FluentDesignSystem.get_theme_colors()["on_surface"].name()};
-            }}
-
-            QMenu::item:selected {{
-                background-color: {FluentDesignSystem.get_theme_colors()["secondary"].name()};
-            }}
-
-            QMenu::separator {{
-                height: 1px;
-                background: {FluentDesignSystem.get_theme_colors()["outline"].name()};
-                margin: {FluentDesignSystem.get_spacing("sm")}px 0;
-            }}
-        """)  # noqa: E501
 
         # Add custom actions
         menu.addSeparator()
