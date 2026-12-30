@@ -20,8 +20,9 @@ import sys
 import time
 import wave
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 from tqdm import tqdm
@@ -182,3 +183,16 @@ def extract(
         audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
         audio.writeframes(letters.astype("<i2").tobytes())
     return ExtractedAudio(target, len(letters) / 16000)
+
+
+def no_audio(source: str | Path, target: str | Path, **options: Any) -> None:
+    """Take the place of ``extract_audio`` when it fails, whatever the file is."""
+    raise ExtractionError("The file has no audio.")
+
+
+def two_tracks(
+    source: str | Path, target: str | Path, **options: Any
+) -> ExtractedAudio:
+    """Take the place of ``extract_audio`` when it has something to say."""
+    audio = extract(source, target, **options)
+    return replace(audio, warnings=("The file has two tracks.",))

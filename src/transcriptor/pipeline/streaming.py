@@ -84,7 +84,7 @@ class _Request:
     """A file that somebody has asked for."""
 
     path: str
-    only_audio: bool = False
+    only_audio: bool = False  # the journal of its job belongs to the engine
     stage: ProcessingStage = ProcessingStage.EXTRACT_AUDIO
     progress: float = 0.0
     overall: float = 0.0
@@ -254,7 +254,8 @@ class StreamingPipeline:
         for lane in self._lanes:
             for request in lane.requests():
                 if request.path == file_path:
-                    found = request.given_up = True
+                    request.given_up = not request.only_audio
+                    found = found or request.given_up
                     self._cancel(lane, request)
         if not found:
             self._give_up(file_path)
@@ -269,7 +270,7 @@ class StreamingPipeline:
 
     def unfinished(self) -> list[str]:
         """Return the files that were left halfway, starting with the oldest job."""
-        busy = {request.path for request in self._requests()}
+        busy = {request.path for request in self._requests() if not request.only_audio}
         paths = (job.source for job in jobs.unfinished(self.workspace_dir))
         return [path for path in paths if path not in busy and Path(path).is_file()]
 
@@ -499,9 +500,10 @@ class StreamingPipeline:
 
     def _fail(self, request: _Request, message: str, details: str) -> None:
         logger.error("%a failed: %s\n%s", request.path, message, details)
-        if request.job and request.job.status == "running":
+        job = None if request.only_audio else request.job
+        if job and job.status == "running":
             with suppress(OSError):
-                request.job.write(status="failed")
+                job.write(status="failed")
         if details:
             request.details["traceback"] = details
         request.error = message

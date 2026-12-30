@@ -29,7 +29,7 @@ from transcriptor.pipeline.streaming import (
 from transcriptor.transcription import Sentence
 from transcriptor.utils.config import AppSettings
 
-from .fakes.engine import Diary, FakeFactory, extract
+from .fakes.engine import Diary, FakeFactory, extract, no_audio, two_tracks
 
 SETTINGS = AppSettings(
     model_size="tiny", normalize_loudness=False, use_word_alignment=False
@@ -354,6 +354,41 @@ def test_the_audio_that_was_deleted_is_extracted_again_without_the_engine(
     assert diary.read() == done
 
 
+@pytest.mark.parametrize(
+    ("extraction", "error", "warnings"),
+    [
+        (no_audio, "The file has no audio.", []),
+        (two_tracks, None, ["The file has two tracks."]),
+    ],
+)
+def test_getting_the_audio_again_leaves_the_journal_to_the_engine(
+    extraction: Callable[..., Any],
+    error: str | None,
+    warnings: list[str],
+    interrupted: str,
+    open_pipeline: Open,
+    window: Window,
+    diary: Diary,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """If two threads wrote in it, each one would break what the other has written."""
+    pipeline = open_pipeline()
+    pipeline.start_processing(interrupted)
+    wait_until(diary.beat.exists)
+    folder = pipeline.job_dir(interrupted)
+    saved = (folder / jobs.JOURNAL).read_bytes()
+    (folder / jobs.WAV).unlink()
+    window.states.clear()
+    monkeypatch.setattr(streaming, "extract_audio", extraction)
+
+    pipeline.prepare_audio(interrupted)
+
+    end = window.wait_for(interrupted, "completed", "failed", stage=AUDIO)
+    assert end.error == error
+    assert (end.details or {})["warnings"] == warnings
+    assert (folder / jobs.JOURNAL).read_bytes() == saved
+
+
 def test_opening_deletes_only_the_audio_of_the_jobs_that_ended(
     open_pipeline: Open, record: Record, diary: Diary
 ) -> None:
@@ -570,6 +605,50 @@ def test_a_file_that_waits_can_be_cancelled(
     assert window.end_of(second).status == "cancelled"
     assert pipeline.unfinished() == []  # the first one is not halfway: it goes on
     assert len(multiprocessing.active_children()) == 1
+
+
+def test_cancelling_the_audio_leaves_the_journal_to_the_engine(
+    interrupted: str, open_pipeline: Open, window: Window, record: Record, diary: Diary
+) -> None:
+    found: list[bytes] = []
+
+    def read_the_journal(state: ProcessingState) -> None:
+        if state.status == "cancelled":
+            found.append(journal.read_bytes())
+        window.hear(state)
+
+    pipeline = open_pipeline()
+    pipeline.start_processing(interrupted)
+    wait_until(diary.beat.exists)
+    journal = pipeline.job_dir(interrupted) / jobs.JOURNAL
+    saved = journal.read_bytes()
+    pipeline.prepare_audio(record("ENDLESS AUDIO", name="other.mp4"))
+    pipeline.prepare_audio(interrupted)  # it waits, because the other never ends
+    pipeline.set_progress_callback(read_the_journal)
+
+    pipeline.cancel(interrupted)
+
+    window.wait_for(interrupted, "cancelled", stage=TEXT)
+    assert found[0] == saved
+    assert pipeline.unfinished() == []
+
+
+def test_a_file_that_was_halfway_can_be_cancelled(
+    interrupted: str, open_pipeline: Open, record: Record, diary: Diary
+) -> None:
+    pipeline = open_pipeline()
+    pipeline.start_processing(interrupted)
+    wait_until(diary.beat.exists)
+    pipeline.stop_workers()
+    pipeline = open_pipeline()
+    # Somebody listens to it, and that alone does not make it go on
+    pipeline.prepare_audio(record("ENDLESS AUDIO", name="other.mp4"))
+    pipeline.prepare_audio(interrupted)
+    assert pipeline.unfinished() == [interrupted]
+
+    pipeline.cancel(interrupted)
+
+    assert pipeline.unfinished() == []
 
 
 def test_a_pause_comes_when_the_sentence_ends(
