@@ -81,15 +81,15 @@ El nombre va en una [etiqueta de voz](https://www.w3.org/TR/webvtt1/#webvtt-cue-
 
 Un subtítulo ocupa como mucho dos líneas de 42 caracteres y dura como mucho siete segundos. Son los límites que pide Netflix en su [guía general](https://partnerhelp.netflixstudios.com/hc/en-us/articles/215758617-Timed-Text-Style-Guide-General-Requirements) y en [la del español](https://partnerhelp.netflixstudios.com/hc/en-us/articles/217349997-Castilian-Latin-American-Spanish-Timed-Text-Style-Guide).
 
-La frase que se pasa se corta en dos, y cada parte otra vez si hace falta. Se corta por el silencio más largo si dura al menos segundo y medio, que es el hueco entre subtítulos que [prefiere la BBC](https://www.bbc.co.uk/accessibility/forproducts/guides/subtitles/#Gaps). Si no hay ninguno, se corta cerca del centro: mejor donde la frase tenga un salto de línea, si no detrás de un signo de puntuación y, si tampoco, entre dos palabras.
+La frase que se pasa se corta en dos, y cada parte otra vez si hace falta. Se corta por el silencio más largo si dura al menos segundo y medio, que es el hueco entre subtítulos que [prefiere la BBC](https://www.bbc.co.uk/accessibility/forproducts/guides/subtitles/#Gaps). Si no hay ninguno, el corte va cerca del centro: en un salto de línea de la frase, detrás de un signo de puntuación o entre dos palabras, por ese orden.
 
-Cada parte sale cuando suena su primera palabra y se va cuando acaba la última. Si la frase no trae los tiempos de sus palabras, el suyo se reparte entre las letras.
+La primera parte sale cuando empieza la frase y la última se va cuando la frase acaba. Por dentro, cada parte sale cuando suena su primera palabra y se va cuando acaba la última. Si la frase no trae los tiempos de sus palabras, el suyo se reparte entre las letras.
 
 - En SRT, el nombre cuenta en los 42 caracteres. Si ocupa más de una línea, se recorta.
 - Las letras chinas, japonesas y coreanas son el doble de anchas, así que cuentan por dos.
 - Si dos personas hablan a la vez, el segundo subtítulo quita al primero. Nunca hay dos en la pantalla.
-- Una frase que dura más de siete segundos y no tiene por dónde cortarse se va a los siete.
-- Un subtítulo que no dura nada se queda un segundo, o hasta que empiece el siguiente. También la parte de una frase cortada que dure menos.
+- Una frase que dura más de siete segundos y no tiene por dónde cortarse se va a los siete. Si su voz se oye más tarde, sale entonces.
+- Un subtítulo que no dura nada se queda un segundo, o menos si antes empieza el siguiente. Lo mismo hace cada parte de una frase cortada que dure menos de un segundo.
 
 ## JSON
 
@@ -129,7 +129,7 @@ Es el único que lo guarda todo y el único que se vuelve a abrir. Este ejemplo 
 
 - `version` es la versión del formato. Un archivo de otra versión no se abre, y el error dice cuál es.
 - `source` es el vídeo o el audio original. Si está en la misma carpeta que el JSON, solo va su nombre, y los dos se pueden mover juntos. Si está en otra, va la ruta entera, que puede llevar tu nombre de usuario: míralo antes de mandarle el archivo a alguien.
-- `language` y `model` son el idioma y el modelo con los que se transcribió. Los tres pueden ser `null`.
+- `language` y `model` son el idioma y el modelo con los que se transcribió. Igual que `source`, pueden ser `null`.
 - `segments` son las frases, con sus tiempos en segundos. `words` está vacío si no se sabe cuándo suena cada palabra. `score` es la confianza del modelo en la palabra, de 0 a 1, y `speaker` es quien habla. Cuando no se conocen, no aparecen.
 
 ## TSV
