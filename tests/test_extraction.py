@@ -214,8 +214,10 @@ def test_a_song_that_has_lost_its_beginning_is_still_read(
     tmp_path: Path, target: Path
 ) -> None:
     """A download that stopped can leave zeros where something is missing."""
-    source = write(tmp_path / "song.mp3", Track([(0, whistle(10))], "libmp3lame"))
-    source.write_bytes(bytes(500_000) + source.read_bytes())
+    song = Track([(0, whistle(10))], "libmp3lame", bit_rate=128000)
+    source = write(tmp_path / "song.mp3", song)
+    # FFmpeg only looks at the first megabyte to know what it is
+    source.write_bytes(bytes(1_200_000) + source.read_bytes())
 
     audio = extract_audio(source, target)
 
