@@ -98,8 +98,6 @@ DEP001 = ["silero_vad"]
 # The first one is listed only to keep faster-whisper away from the version that breaks
 # it. CTranslate2 is who loads the others
 DEP002 = ["av", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"]
-# Used by transcription/onnx_backend.py, a module that nothing imports
-DEP003 = ["onnxruntime"]
 
 [tool.pyright]
 typeCheckingMode = "strict"
@@ -115,15 +113,6 @@ strict = true
 addopts = ["-m", "not model"]
 markers = ["model: downloads a real model, so it needs the network"]
 qt_api = "pyside6"
-filterwarnings = [
-    # torchaudio announces what 2.9 will change, but whisperx keeps it in 2.8
-    "ignore:In 2.9, this function:UserWarning",
-    "ignore:torio:UserWarning",
-    # pyannote looks for the libraries of FFmpeg, which no test needs
-    "ignore:\\s*torchcodec is not installed correctly:UserWarning",
-    # silero-vad uses a function that Python 3.12.3, the one in Ubuntu 24.04, calls old
-    "ignore:path is deprecated:DeprecationWarning",
-]
 
 [tool.ruff]
 line-length = 88
