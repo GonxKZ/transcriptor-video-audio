@@ -11,7 +11,11 @@ import numpy as np
 import pytest
 from numpy.typing import NDArray
 
-from transcriptor.audio.extraction import ExtractedAudio, ExtractionError
+from transcriptor.audio.extraction import (
+    ExtractedAudio,
+    ExtractionError,
+    extract_audio,
+)
 from transcriptor.pipeline.streaming import (
     ProcessingStage,
     ProcessingState,
@@ -157,16 +161,20 @@ def test_a_failed_extraction_says_why(
 
 
 @pytest.mark.usefixtures("complaint_in_latin_1")
-def test_prepare_audio_tells_that_ffmpeg_has_failed(
+def test_prepare_audio_repeats_what_the_real_extraction_says(
     pipeline: StreamingPipeline, notices: Queue[ProcessingState], tmp_path: Path
 ) -> None:
+    """Whatever it says: its own tests decide the words for each failure."""
     recording = tmp_path / "interview.wav"
     recording.touch()
+    with pytest.raises(ExtractionError) as failure:
+        extract_audio(recording, tmp_path / "audio.wav")
 
     pipeline.prepare_audio(str(recording))
 
     state = next_result(notices, ProcessingStage.EXTRACT_AUDIO)
-    assert (state.status, state.error) == ("failed", "Audio extraction failed")
+    assert str(failure.value)
+    assert (state.status, state.error) == ("failed", str(failure.value))
 
 
 @some_threads_die
