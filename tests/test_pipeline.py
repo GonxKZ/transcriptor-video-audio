@@ -31,7 +31,9 @@ from transcriptor.utils.config import AppSettings
 
 from .fakes.engine import Diary, FakeFactory, extract
 
-SETTINGS = AppSettings(model_size="tiny", use_word_alignment=False)
+SETTINGS = AppSettings(
+    model_size="tiny", normalize_loudness=False, use_word_alignment=False
+)
 AUDIO = ProcessingStage.EXTRACT_AUDIO
 TEXT = ProcessingStage.TRANSCRIPTION
 EXPORT = ProcessingStage.EXPORT
@@ -330,7 +332,7 @@ def test_a_file_that_is_added_twice_is_done_once(
     # Now it is asked for again, and the first two went together
     assert texts(pipeline.process_file(path)) == ["Good morning.", "Goodbye."]
 
-    assert diary.read() == ["load tiny", "transcribe in None from 0"]
+    assert diary.read() == ["load tiny", "transcribe in None from 0 with beam 5"]
     assert len([s for s in window.of(path) if s.stage is EXPORT]) == 2
 
 
@@ -611,7 +613,7 @@ def test_goes_on_from_the_last_sentence_if_somebody_kills_the_engine(
     result = pipeline.process_file(interrupted)
     assert texts(result) == ["One.", "Two.", "Three.", "Four."]
     # From the end of the second one, and in the language that was found
-    assert "transcribe in en from 2" in diary.read()
+    assert "transcribe in en from 2 with beam 5" in diary.read()
 
 
 # It waits for a file. While a program waits for its input, on Windows, the processes
@@ -628,7 +630,7 @@ jobs, diary, file, close = sys.argv[1:]
 streaming.extract_audio = extract
 pipeline = streaming.StreamingPipeline(
     jobs,
-    AppSettings(model_size="tiny", use_word_alignment=False),
+    AppSettings(model_size="tiny", normalize_loudness=False, use_word_alignment=False),
     engine_factory=FakeFactory(Diary(Path(diary))),
 )
 pipeline.start_workers()
@@ -709,7 +711,7 @@ def test_starting_again_with_other_settings_replaces_what_was_halfway(
     result = pipeline.process_file(interrupted)
 
     assert texts(result) == ["One.", "Two.", "Three.", "Four."]
-    assert "transcribe in es from 0" in diary.read()
+    assert "transcribe in es from 0 with beam 5" in diary.read()
     assert pipeline.unfinished() == []
 
 
@@ -726,18 +728,21 @@ def test_new_settings_are_for_the_next_job(
     pipeline.start_processing(second)
     window.wait_for(first, "running", stage=TEXT)
 
-    pipeline.set_settings(replace(SETTINGS, model_size="base", language=" ES "))
+    new = {"language": " ES ", "beam_size": 1, "normalize_loudness": True}
+    pipeline.set_settings(replace(SETTINGS, model_size="base", **new))
 
-    ends = [window.end_of(path).details or {} for path in (first, second)]
-    assert [(end["model"], end["language"]) for end in ends] == [
+    ends = [window.end_of(path) for path in (first, second)]
+    assert [texts(end.result)[-1] for end in ends] == ["Sentence 9.", "GOODBYE."]
+    details = [end.details or {} for end in ends]
+    assert [(end["model"], end["language"]) for end in details] == [
         ("tiny", "en"),
         ("base", "es"),
     ]
     assert diary.read() == [
         "load tiny",
-        "transcribe in None from 0",
+        "transcribe in None from 0 with beam 5",
         "load base",
-        "transcribe in es from 0",
+        "transcribe in es from 0 with beam 1",
     ]
 
 

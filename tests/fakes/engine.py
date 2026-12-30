@@ -1,9 +1,10 @@
 """An engine without a model, for the tests that work with the process of the real one.
 
-The sound of a file is its own text: ``extract`` puts its letters in a WAV, and the
-engine gives back each line as a sentence that lasts a second. A test cannot change any
-of this with ``monkeypatch``, because it runs in another process. Instead, some texts
-are orders, and the ones for the engine are obeyed only the first time:
+The sound of a file is its own text: ``extract`` puts its letters in a WAV, in capitals
+if it has to raise the volume, and the engine gives back each line as a sentence that
+lasts a second. A test cannot change any of this with ``monkeypatch``, because it runs
+in another process. Instead, some texts are orders, and the ones for the engine are
+obeyed only the first time:
 
     WAIT           stay here, as in a long calculation, until somebody ends the process
     BREAK          end the process
@@ -92,7 +93,9 @@ class FakeEngine:
         with wave.open(str(path)) as audio:
             letters = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2")
         lines = letters.astype(np.uint8).tobytes().decode().splitlines()
-        self.diary.write(f"transcribe in {language} from {start_at:g}")
+        self.diary.write(
+            f"transcribe in {language} from {start_at:g} with beam {beam_size}"
+        )
         return Transcription(
             language=language or ("en" if lines else None),
             duration=float(len(lines)),
@@ -171,7 +174,7 @@ def extract(
         if on_progress:
             on_progress(0.5)
         Diary(source).wait()
-    letters = np.frombuffer(text, dtype=np.uint8)
+    letters = np.frombuffer(text.upper() if normalize else text, dtype=np.uint8)
     with wave.open(str(target), "wb") as audio:
         audio.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
         audio.writeframes(letters.astype("<i2").tobytes())
