@@ -389,6 +389,64 @@ def test_getting_the_audio_again_leaves_the_journal_to_the_engine(
     assert (folder / jobs.JOURNAL).read_bytes() == saved
 
 
+@pytest.fixture
+def done_and_halfway(
+    open_pipeline: Open, window: Window, record: Record, diary: Diary
+) -> str:
+    """A file that is done, and that was left halfway in another language."""
+    path = record("Good morning.")
+    pipeline = open_pipeline()
+    pipeline.process_file(path)
+    pipeline.stop_workers()
+    pipeline = open_pipeline(replace(SETTINGS, language="es"), stays="loading")
+    pipeline.start_processing(path)
+    wait_until(diary.beat.exists)
+    pipeline.stop_workers()
+    assert pipeline.unfinished() == [path]
+    window.states.clear()
+    return path
+
+
+def test_a_file_that_is_done_is_not_offered_again(
+    done_and_halfway: str, open_pipeline: Open
+) -> None:
+    pipeline = open_pipeline()
+
+    pipeline.process_file(done_and_halfway)
+    pipeline.stop_workers()
+
+    assert pipeline.unfinished() == []
+
+
+def test_a_file_that_is_done_when_its_turn_comes_is_not_offered_again(
+    done_and_halfway: str, open_pipeline: Open, window: Window
+) -> None:
+    pipeline = open_pipeline(replace(SETTINGS, language="fr"))
+    pipeline.pause()
+    pipeline.start_processing(done_and_halfway)
+    window.wait_for(done_and_halfway, "paused")
+
+    pipeline.set_settings(SETTINGS)
+    pipeline.resume()
+
+    assert window.end_of(done_and_halfway).status == "completed"
+    pipeline.stop_workers()
+    assert pipeline.unfinished() == []
+
+
+def test_a_full_disk_lets_a_file_that_is_done_be_read(
+    done_and_halfway: str, open_pipeline: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def fail(_: jobs.Job, **record: Any) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(jobs.Job, "write", fail)
+    pipeline = open_pipeline()
+
+    assert texts(pipeline.process_file(done_and_halfway)) == ["Good morning."]
+    pipeline.cancel(done_and_halfway)  # the window does not expect an error
+
+
 def test_opening_deletes_only_the_audio_of_the_jobs_that_ended(
     open_pipeline: Open, record: Record, diary: Diary
 ) -> None:

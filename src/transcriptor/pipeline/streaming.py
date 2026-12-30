@@ -332,6 +332,7 @@ class StreamingPipeline:
             if request.only_audio:
                 self._extract(request, job, settings, worker)
             elif job.status == "completed":
+                self._give_up(request.path, instead=job)
                 self._give(request, job)
             else:
                 self._tell(request, "pending", "Waiting for its turn")
@@ -346,8 +347,8 @@ class StreamingPipeline:
             self._wait_if_paused(request)
             settings = self._effective()
             job = self._open(request, settings)
+            self._give_up(request.path, instead=job)
             if job.status != "completed":
-                self._give_up(request.path, instead=job)
                 job.write(status="running", source=request.path)
                 self._extract(request, job, settings, worker)
                 self._listen(request, job, settings, worker)
@@ -457,10 +458,15 @@ class StreamingPipeline:
         self._tell(request, "completed", message, progress=1.0, result=job.sentences)
 
     def _give_up(self, path: str, instead: jobs.Job | None = None) -> None:
-        """Forget the unfinished jobs of a file, except the one that goes on now."""
-        for job in jobs.unfinished(self.workspace_dir):
-            if job.source == path and not (instead and job.folder == instead.folder):
-                job.write(status="cancelled")
+        """Forget the unfinished jobs of a file, except the one that goes on now.
+
+        A full disk only means that they will be offered again.
+        """
+        with suppress(OSError):
+            for job in jobs.unfinished(self.workspace_dir):
+                goes_on = instead and job.folder == instead.folder
+                if job.source == path and not goes_on:
+                    job.write(status="cancelled")
 
     def _wait_if_paused(self, request: _Request) -> None:
         if self._paused:
@@ -512,8 +518,7 @@ class StreamingPipeline:
     def _drop(self, request: _Request) -> None:
         """Say that a request is cancelled, and that nobody wants to go on with it."""
         if request.given_up:
-            with suppress(OSError):
-                self._give_up(request.path)
+            self._give_up(request.path)
         request.error = "The transcription was cancelled."
         self._tell(request, "cancelled", "Cancelled")
 
