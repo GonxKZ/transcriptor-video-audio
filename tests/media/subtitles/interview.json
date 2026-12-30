@@ -1,0 +1,262 @@
+{
+  "version": 1,
+  "source": "interview.mp4",
+  "language": "es",
+  "model": "small",
+  "segments": [
+    {
+      "start": 0.42,
+      "end": 7.34,
+      "text": "Buenos días. Hoy nos acompaña Marta, que lleva media vida haciendo pan en el mismo horno de leña.",
+      "words": [
+        {
+          "word": "Buenos",
+          "start": 0.42,
+          "end": 0.78,
+          "score": 0.93,
+          "speaker": "Ana"
+        },
+        {
+          "word": "días.",
+          "start": 0.78,
+          "end": 1.3,
+          "score": 0.97,
+          "speaker": "Ana"
+        },
+        {
+          "word": "Hoy",
+          "start": 1.72,
+          "end": 1.94,
+          "score": 0.98,
+          "speaker": "Ana"
+        },
+        {
+          "word": "nos",
+          "start": 1.94,
+          "end": 2.1,
+          "score": 0.99,
+          "speaker": "Ana"
+        },
+        {
+          "word": "acompaña",
+          "start": 2.1,
+          "end": 2.58,
+          "score": 0.96,
+          "speaker": "Ana"
+        },
+        {
+          "word": "Marta,",
+          "start": 2.58,
+          "end": 3.06,
+          "score": 0.91,
+          "speaker": "Ana"
+        },
+        {
+          "word": "que",
+          "start": 3.42,
+          "end": 3.54,
+          "score": 0.98,
+          "speaker": "Ana"
+        },
+        {
+          "word": "lleva",
+          "start": 3.54,
+          "end": 3.82,
+          "score": 0.97,
+          "speaker": "Ana"
+        },
+        {
+          "word": "media",
+          "start": 3.82,
+          "end": 4.14,
+          "score": 0.99,
+          "speaker": "Ana"
+        },
+        {
+          "word": "vida",
+          "start": 4.14,
+          "end": 4.62,
+          "score": 0.99,
+          "speaker": "Ana"
+        },
+        {
+          "word": "haciendo",
+          "start": 4.62,
+          "end": 5.18,
+          "score": 0.97,
+          "speaker": "Ana"
+        },
+        {
+          "word": "pan",
+          "start": 5.18,
+          "end": 5.56,
+          "score": 0.98,
+          "speaker": "Ana"
+        },
+        {
+          "word": "en",
+          "start": 5.56,
+          "end": 5.68,
+          "score": 0.99,
+          "speaker": "Ana"
+        },
+        {
+          "word": "el",
+          "start": 5.68,
+          "end": 5.8,
+          "score": 0.99,
+          "speaker": "Ana"
+        },
+        {
+          "word": "mismo",
+          "start": 5.8,
+          "end": 6.2,
+          "score": 0.98,
+          "speaker": "Ana"
+        },
+        {
+          "word": "horno",
+          "start": 6.2,
+          "end": 6.66,
+          "score": 0.95,
+          "speaker": "Ana"
+        },
+        {
+          "word": "de",
+          "start": 6.66,
+          "end": 6.8,
+          "score": 0.99,
+          "speaker": "Ana"
+        },
+        {
+          "word": "leña.",
+          "start": 6.8,
+          "end": 7.34,
+          "score": 0.89,
+          "speaker": "Ana"
+        }
+      ],
+      "speaker": "Ana"
+    },
+    {
+      "start": 7.9,
+      "end": 9.26,
+      "text": "Gracias por la invitación.",
+      "words": [
+        {
+          "word": "Gracias",
+          "start": 7.9,
+          "end": 8.34,
+          "score": 0.98,
+          "speaker": "Marta"
+        },
+        {
+          "word": "por",
+          "start": 8.34,
+          "end": 8.52,
+          "score": 0.99,
+          "speaker": "Marta"
+        },
+        {
+          "word": "la",
+          "start": 8.52,
+          "end": 8.64,
+          "score": 0.99,
+          "speaker": "Marta"
+        },
+        {
+          "word": "invitación.",
+          "start": 8.64,
+          "end": 9.26,
+          "score": 0.97,
+          "speaker": "Marta"
+        }
+      ],
+      "speaker": "Marta"
+    },
+    {
+      "start": 9.7,
+      "end": 11.64,
+      "text": "El obrador se llama Ruiz & Hijas.",
+      "words": [
+        {
+          "word": "El",
+          "start": 9.7,
+          "end": 9.86,
+          "score": 0.97,
+          "speaker": "Marta"
+        },
+        {
+          "word": "obrador",
+          "start": 9.86,
+          "end": 10.34,
+          "score": 0.84,
+          "speaker": "Marta"
+        },
+        {
+          "word": "se",
+          "start": 10.34,
+          "end": 10.46,
+          "score": 0.99,
+          "speaker": "Marta"
+        },
+        {
+          "word": "llama",
+          "start": 10.46,
+          "end": 10.78,
+          "score": 0.99,
+          "speaker": "Marta"
+        },
+        {
+          "word": "Ruiz",
+          "start": 10.78,
+          "end": 11.08,
+          "score": 0.9,
+          "speaker": "Marta"
+        },
+        {
+          "word": "&",
+          "start": 11.08,
+          "end": 11.2,
+          "speaker": "Marta"
+        },
+        {
+          "word": "Hijas.",
+          "start": 11.2,
+          "end": 11.64,
+          "score": 0.88,
+          "speaker": "Marta"
+        }
+      ],
+      "speaker": "Marta"
+    },
+    {
+      "start": 12.04,
+      "end": 12.92,
+      "text": "¿Desde cuándo?",
+      "words": [],
+      "speaker": "Ana"
+    },
+    {
+      "start": 13.2,
+      "end": 14.46,
+      "text": "Desde 2014.",
+      "words": [
+        {
+          "word": "Desde",
+          "start": 13.2,
+          "end": 13.58,
+          "score": 0.97,
+          "speaker": "Marta"
+        },
+        {
+          "word": "2014.",
+          "start": 13.58,
+          "end": 14.46,
+          "speaker": "Marta"
+        }
+      ],
+      "speaker": "Marta"
+    }
+  ]
+}

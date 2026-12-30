@@ -1,0 +1,25 @@
+1
+00:00:00,420 --> 00:00:03,060
+Ana: Buenos días. Hoy nos acompaña Marta,
+
+2
+00:00:03,420 --> 00:00:07,340
+Ana: que lleva media vida haciendo
+pan en el mismo horno de leña.
+
+3
+00:00:07,900 --> 00:00:09,260
+Marta: Gracias por la invitación.
+
+4
+00:00:09,700 --> 00:00:11,640
+Marta: El obrador se llama Ruiz & Hijas.
+
+5
+00:00:12,040 --> 00:00:12,920
+Ana: ¿Desde cuándo?
+
+6
+00:00:13,200 --> 00:00:14,460
+Marta: Desde 2014.
+
