@@ -96,6 +96,22 @@ def test_refuses_what_ends_before_it_starts_but_not_what_takes_no_time() -> None
     assert Word("a", 8.0, 8.0).end == 8.0
 
 
+@pytest.mark.parametrize(
+    ("text", "name"),
+    [
+        (" No sé si\nvendrá. ", "No sé si vendrá."),
+        ("Nadie sabe " * 10, "Nadie sabe Nadie sabe Nadie sabe Nadie…"),
+        # Nothing separates these words
+        ("今日はいい天気です" * 10, "今日はいい天気です" * 4 + "今日は…"),
+    ],
+)
+def test_the_message_says_which_phrase_it_is(text: str, name: str) -> None:
+    with pytest.raises(ValueError, match="time: -1$") as error:
+        Segment(-1, 2, text)
+
+    assert str(error.value) == f'"{name}" has an impossible time: -1'
+
+
 def test_a_correction_goes_through_the_same_checks() -> None:
     transcript = Transcript.from_segments(SEGMENTS)
     phrase = transcript.segments[1]

@@ -7,7 +7,6 @@ from difflib import SequenceMatcher
 from itertools import accumulate, pairwise
 from operator import eq
 from pathlib import Path
-from textwrap import shorten
 from typing import Any, Self
 
 # In seconds, about thirty years. No recording gets there, and infinity does not pass
@@ -220,12 +219,18 @@ def _known(**fields: Any) -> dict[str, Any]:
 
 def _check_times(text: str, start: float, end: float) -> None:
     """Refuse impossible times. The message is for the user."""
-    name = shorten(text, 40, placeholder="…")
     for time in (start, end):
         if not _is_number(time):
-            raise ValueError(f'"{name}" has an impossible time: {time}')
+            raise ValueError(f'"{_shorten(text)}" has an impossible time: {time}')
     if end < start:
+        name = _shorten(text)
         raise ValueError(f'"{name}" ends at {end} s, before it starts at {start} s')
+
+
+def _shorten(text: str) -> str:
+    """Leave the first letters. Not whole words: some languages do not separate them."""
+    text = " ".join(text.split())
+    return text if len(text) <= 40 else f"{text[:39].rstrip()}…"
 
 
 def _is_number(value: object) -> bool:
