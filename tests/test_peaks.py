@@ -1,5 +1,7 @@
 """The outline of a recording, compared with all of its samples."""
 
+import os
+import sys
 import wave
 from pathlib import Path
 
@@ -107,6 +109,17 @@ def test_tells_why_a_file_has_no_outline(
 
     with pytest.raises(PeaksError, match=rf"interview\.wav.* {reason}"):
         read_peaks(path)
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="Only Linux has such names")
+def test_reads_a_file_whose_name_is_not_text(tmp_path: Path) -> None:
+    """It may come from an old disk, with the accents of another time."""
+    path = save(tmp_path / os.fsdecode(b"entrevista-mam\xe1.wav"), noise(RATE))
+
+    peaks = read_peaks(path)
+
+    assert peaks is not None
+    assert peaks.duration == 1
 
 
 def test_a_broken_sample_is_drawn_as_silence(tmp_path: Path) -> None:

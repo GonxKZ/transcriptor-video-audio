@@ -58,9 +58,9 @@ def read_peaks(
     length = 0
     name = Path(path).name
     try:
-        # libsndfile does not tell a file that is missing from one that is damaged
-        Path(path).open("rb").close()
-        with sf.SoundFile(path) as file:
+        # libsndfile does not tell a file that is missing from one that is damaged, and
+        # it only finds those whose name is text
+        with Path(path).open("rb") as stream, sf.SoundFile(stream) as file:
             rate = file.samplerate
             size = max(1, math.ceil(file.frames / MOST_STRETCHES))
             # A block has whole stretches, so none is shared by two of them
