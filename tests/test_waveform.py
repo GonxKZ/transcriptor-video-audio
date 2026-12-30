@@ -15,7 +15,7 @@ import pyqtgraph as pg
 import pytest
 from numpy.typing import ArrayLike, NDArray
 from PySide6.QtCore import QEvent, QPoint, QPointF, Qt, QTimer
-from PySide6.QtGui import QColor, QImage, QPalette, QWheelEvent
+from PySide6.QtGui import QColor, QImage, QMouseEvent, QPalette, QWheelEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMenu, QWidget
 from pytestqt.qtbot import QtBot
@@ -119,6 +119,24 @@ def click(widget: WaveformWidget, x: int, button: Qt.MouseButton = LEFT) -> None
     QTest.mouseClick(part, button, pos=point)
     while menu := QApplication.activePopupWidget():
         menu.close()
+
+
+def hover(widget: WaveformWidget, x: int, y: int) -> None:
+    """Tell the widget that the mouse is there.
+
+    Without a button down, QTest moves the mouse of the computer and leaves the rest to
+    the system, which in Windows does not tell it in time.
+    """
+    part, point = target(widget, x, y)
+    event = QMouseEvent(
+        QEvent.Type.MouseMove,
+        QPointF(point),
+        QPointF(part.mapToGlobal(point)),
+        Qt.MouseButton.NoButton,
+        Qt.MouseButton.NoButton,
+        Qt.KeyboardModifier.NoModifier,
+    )
+    QApplication.sendEvent(part, event)
 
 
 def zoom(widget: WaveformWidget, x: int, notches: int) -> None:
@@ -465,9 +483,7 @@ def test_the_button_that_shows_everything_again_does_not_choose_a_position(
 
     # It is in the lower left corner, and only while the mouse is over the drawing
     part, corner = target(widget, 7, widget.height() - 7)
-    QTest.mouseMove(part, QPoint(350, 100))
-    qtbot.wait(20)
-    QTest.mouseMove(part, corner)
+    hover(widget, 7, widget.height() - 7)
     QTest.mouseClick(part, LEFT, pos=corner)
 
     np.testing.assert_array_equal(painted(widget, WAVE), whole)
