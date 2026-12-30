@@ -614,15 +614,17 @@ def test_goes_on_from_the_last_sentence_if_somebody_kills_the_engine(
     assert "transcribe in en from 2" in diary.read()
 
 
+# It waits for a file. While a program waits for its input, on Windows, the processes
+# that it starts do not get to run
 PROGRAM = """
-import sys
+import sys, time
 from pathlib import Path
 
 from tests.fakes.engine import Diary, FakeFactory, extract
 from transcriptor.pipeline import streaming
 from transcriptor.utils.config import AppSettings
 
-jobs, diary, file = sys.argv[1:]
+jobs, diary, file, close = sys.argv[1:]
 streaming.extract_audio = extract
 pipeline = streaming.StreamingPipeline(
     jobs,
@@ -631,26 +633,26 @@ pipeline = streaming.StreamingPipeline(
 )
 pipeline.start_workers()
 pipeline.start_processing(file)
-sys.stdin.readline()
+while not Path(close).exists():
+    time.sleep(0.05)
 pipeline.stop_workers()
 """
 
 
 @pytest.fixture
 def program(
-    interrupted: str, tmp_path: Path, diary: Diary
-) -> Iterator[subprocess.Popen[str]]:
-    """Another program, in the middle of a file."""
+    interrupted: str, tmp_path: Path, diary: Diary, capfd: pytest.CaptureFixture[str]
+) -> Iterator[subprocess.Popen[bytes]]:
+    """Another program, in the middle of a file. ``capfd`` has what it writes."""
+    files = tmp_path / "jobs", diary.path, interrupted, tmp_path / "close"
     with subprocess.Popen(
-        [sys.executable, "-c", PROGRAM, tmp_path / "jobs", diary.path, interrupted],
-        cwd=Path(__file__).parents[1],
-        stdin=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
+        [sys.executable, "-c", PROGRAM, *files], cwd=Path(__file__).parents[1]
     ) as program:
-        wait_until(diary.beat.exists)
-        yield program
-        program.kill()
+        try:
+            wait_until(diary.beat.exists)
+            yield program
+        finally:
+            program.kill()
 
 
 def has_stopped(diary: Diary) -> bool:
@@ -662,11 +664,12 @@ def has_stopped(diary: Diary) -> bool:
 
 def test_goes_on_from_the_last_sentence_if_somebody_kills_the_program(
     interrupted: str,
-    program: subprocess.Popen[str],
+    program: subprocess.Popen[bytes],
     open_pipeline: Open,
     diary: Diary,
 ) -> None:
-    assert not has_stopped(diary)
+    beat = diary.beat.read_text()
+    wait_until(lambda: diary.beat.read_text() != beat)
 
     program.kill()
     program.wait()
@@ -682,11 +685,15 @@ def test_goes_on_from_the_last_sentence_if_somebody_kills_the_program(
 
 
 def test_the_program_closes_well_in_the_middle_of_a_file(
-    program: subprocess.Popen[str], diary: Diary
+    program: subprocess.Popen[bytes],
+    tmp_path: Path,
+    diary: Diary,
+    capfd: pytest.CaptureFixture[str],
 ) -> None:
-    _, errors = program.communicate("close\n", timeout=60)
+    (tmp_path / "close").touch()
 
-    assert (program.returncode, errors) == (0, "")
+    assert program.wait(60) == 0
+    assert capfd.readouterr().err == ""
     assert has_stopped(diary)
 
 
