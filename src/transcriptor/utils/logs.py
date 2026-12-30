@@ -31,7 +31,7 @@ UNEXPECTED = (
     "Something has failed that Transcriptor did not expect. You can go on, but what "
     "you were doing may be unfinished."
 )
-HUGGING_FACE_TOKEN = re.compile(r"\b(?:hf|api_org)_(?:[a-z]+_)?[A-Za-z0-9]{20,}[\w.-]*")
+HUGGING_FACE_TOKEN = re.compile(r"(?:hf|api_org)_(?:[a-z]+_)?[A-Za-z0-9]{20,}[\w.-]*")
 
 # Shows a message to the person, with the details that they can copy, and calls the last
 # argument when they close it
@@ -225,7 +225,10 @@ class _LogStream(io.TextIOBase):
 
     def write(self, text: str, /) -> int:
         *lines, rest = (getattr(self._unfinished, "text", "") + text).split("\n")
-        self._unfinished.text = rest[-LONGEST:]
+        if len(rest) > LONGEST:
+            # Without its first word, which could be the end of a token
+            rest = re.sub(r"^\S+", "", rest[-LONGEST:])
+        self._unfinished.text = rest
         for line in lines:
             # A progress bar writes over itself after each \r
             if visible := line.rstrip().rpartition("\r")[2]:
@@ -235,21 +238,24 @@ class _LogStream(io.TextIOBase):
 
 def _summary(error: BaseException) -> str:
     """Return the end of the trace, or how it begins if it is very long."""
-    text = "".join(traceback.format_exception_only(error)).strip()
+    text = _hide_tokens("".join(traceback.format_exception_only(error)).strip())
     return text if len(text) <= 300 else f"{text[:300]}…"
 
 
 def _clean(text: str) -> str:
-    """Leave out the tokens and the middle of a very long text."""
+    """Leave out the tokens, and the middle of a very long text."""
     # On Linux, the name of a file can carry bytes that are not text
-    text = text.encode("utf-8", "backslashreplace").decode("utf-8")
-    text = HUGGING_FACE_TOKEN.sub("***", text)
-    # Another server of models can ask for a token that looks like anything
-    chosen = os.environ.get("HF_TOKEN", "").strip()
-    if len(chosen) >= 8:
-        text = text.replace(chosen, "***")
+    text = _hide_tokens(text.encode("utf-8", "backslashreplace").decode("utf-8"))
     if len(text) > LONGEST:
         half = LONGEST // 2
         missing = len(text) - 2 * half
         text = f"{text[:half]}\n[{missing} characters left out]\n{text[-half:]}"
     return text
+
+
+def _hide_tokens(text: str) -> str:
+    """Leave out the tokens, before any cut: half of one does not look like a token."""
+    text = HUGGING_FACE_TOKEN.sub("***", text)
+    # Another server of models can ask for a token that looks like anything
+    chosen = os.environ.get("HF_TOKEN", "").strip()
+    return text.replace(chosen, "***") if len(chosen) >= 8 else text

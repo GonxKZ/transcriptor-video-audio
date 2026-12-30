@@ -1,6 +1,7 @@
 """The log of the application, and the errors that nobody expects."""
 
 import logging
+import operator
 import re
 import sys
 import threading
@@ -11,6 +12,8 @@ from pathlib import Path
 from typing import NamedTuple
 
 import pytest
+from hypothesis import assume, example, given, settings
+from hypothesis import strategies as st
 from pyqtgraph.exceptionHandling import ExceptionHandler
 
 from transcriptor.utils import logs
@@ -300,7 +303,33 @@ def test_the_token_is_not_written_or_shown(
     assert token not in written()
     assert token not in told[0].message + told[0].details
     assert "Authorization: Bearer " in written()
-    assert "*** in hf_hub_download" in told[0][0]
+    assert "*** in hf_hub_download" in told[0].message
+
+
+# Up to 500 characters, because the dialog only shows the first 300 of an error
+around = st.builds(operator.mul, st.text(max_size=5), st.integers(0, 100))
+
+
+def test_nothing_around_a_token_lets_somebody_see_a_part_of_it(
+    told: Told, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "LONGEST", 100)
+
+    @example(before="Bearer\\n", after="")  # As repr() writes a line that ends
+    @example(before="?token%3D", after="&page=1")
+    @example(before="HF_TOKEN_", after="")
+    @example(before="x" * 270 + " ", after=" is not valid")  # Where the dialog cuts
+    @example(before="x" * 20 + " ", after=" x" * 100)  # And both ends of the hole that
+    @example(before="x " * 100, after=" " + "x" * 30)  # a very long text has in the log
+    @given(before=around, after=around)
+    @settings(deadline=None)
+    def look(before: str, after: str) -> None:
+        assume("a1B2c3" not in before + after)
+        report("It failed.", ValueError(before + TOKEN + after))
+        assert "a1B2c3" not in told[-1].message + told[-1].details
+
+    look()
+    assert "a1B2c3" not in written()
 
 
 def test_does_not_grow_over_its_limit(told: Told) -> None:
@@ -354,6 +383,22 @@ def test_without_a_console_what_is_printed_goes_to_the_log(
     assert "INFO MainThread transcriptor.console: Error exporting SRT" in written()
     assert "WARNING MainThread transcriptor.console: 100%|####" in written()
     assert "10%" not in written()
+
+
+def test_a_line_that_never_ends_does_not_leave_half_a_token(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """What is not a whole line yet waits, and only its last part is kept."""
+    monkeypatch.setattr(sys, "stderr", None)
+
+    with recording(tell_nobody):
+        sys.stderr.write(f"Bearer {TOKEN} ")
+        sys.stderr.write("." * (logs.LONGEST - 20))
+        sys.stderr.write(" done\n")
+
+    assert "Bearer" not in written()
+    assert "a1B2c3" not in written()
+    assert ".... done" in written()
 
 
 def test_with_a_console_the_errors_are_also_there(
