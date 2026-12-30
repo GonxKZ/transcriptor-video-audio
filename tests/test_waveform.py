@@ -42,10 +42,20 @@ def save(path: Path, *seconds: float) -> Path:
     return write(path, np.concatenate([loudness * tone for loudness in seconds]))
 
 
+def dress(widget: QWidget, base: str, wave: str, line: str) -> None:
+    """Give it plain colors, because those of some systems are translucent."""
+    palette = QPalette(widget.palette())
+    palette.setColor(QPalette.ColorRole.Base, QColor(base))
+    palette.setColor(WAVE, QColor(wave))
+    palette.setColor(LINE, QColor(line))
+    widget.setPalette(palette)
+
+
 @pytest.fixture
 def widget(qtbot: QtBot) -> WaveformWidget:
     widget = WaveformWidget()
     qtbot.addWidget(widget)
+    dress(widget, "#ffffff", "#0000ff", "#000000")
     widget.resize(700, 300)
     with qtbot.waitExposed(widget):
         widget.show()
@@ -227,6 +237,7 @@ def test_of_three_files_only_the_last_is_drawn(
     assert durations == ([4] if in_a_hurry else [3, 2, 4])
     alone = WaveformWidget()
     qtbot.addWidget(alone)
+    alone.setPalette(widget.palette())
     alone.resize(widget.size())
     load(qtbot, alone, last)
     np.testing.assert_array_equal(painted(widget, WAVE), painted(alone, WAVE))
@@ -256,9 +267,10 @@ def test_stops_reading_a_file_that_nobody_waits_for(
     stopped = threading.Event()
 
     def read_without_end(path: str, *, cancelled: Callable[[], bool]) -> Peaks | None:
-        while path == "first.wav" and not cancelled():
-            time.sleep(0.001)
-        stopped.set()
+        if path == "first.wav":
+            while not cancelled():
+                time.sleep(0.001)
+            stopped.set()
         return None
 
     monkeypatch.setattr(waveform_widget, "read_peaks", read_without_end)
@@ -452,10 +464,14 @@ def test_the_sound_can_be_moved_out_of_the_view_and_back(
     whole = painted(widget, WAVE)
 
     drag(qtbot, widget, 10, 640)
-    assert 0 < columns(painted(widget, WAVE), 0.7).size < 100
-    drag(qtbot, widget, 10, 640)
-    assert not painted(widget, WAVE).any()
-    drag(qtbot, widget, 640, 10)
+    edge = columns(painted(widget, WAVE), 0.7)[0]
+    assert edge > 600
+    # Qt still asks for the drawing when it is a couple of pixels out of the view
+    for beyond in range(4):
+        away = 10 + widget.width() + beyond - int(edge)
+        drag(qtbot, widget, 10, away)
+        assert not painted(widget, WAVE).any()
+        drag(qtbot, widget, away, 10)
     drag(qtbot, widget, 640, 10)
 
     back = columns(painted(widget, WAVE), 0.7)
@@ -469,15 +485,11 @@ def test_takes_its_colors_from_the_palette_and_follows_its_changes(
 ) -> None:
     load(qtbot, widget, save(tmp_path / "audio.wav", 1, 0))
 
-    for base, highlight, text in (
+    for colors in (
         ("#ffffff", "#0000ff", "#000000"),
         ("#202020", "#00ff00", "#ff0000"),
     ):
-        palette = QPalette(widget.palette())
-        palette.setColor(QPalette.ColorRole.Base, QColor(base))
-        palette.setColor(WAVE, QColor(highlight))
-        palette.setColor(LINE, QColor(text))
-        widget.setPalette(palette)
+        dress(widget, *colors)
 
         assert painted(widget, QPalette.ColorRole.Base).mean() > 0.4
         assert columns(painted(widget, WAVE), 0.7).size > 200
