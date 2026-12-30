@@ -157,9 +157,9 @@ def test_a_spike_shows_in_the_column_of_its_moment(spike: int, columns: int) -> 
         ([1, 1.5, 2, 2.5, 3], [2, 2, 3, 3]),
         # The view ends before the recording
         ([0, 1, 2], [1, 2]),
-        # Rounding a position may leave a column just out of it
-        ([-0.5, 0], [1]),
-        ([4, 4.5], [4]),
+        # The first and the last pixel may be, almost whole, out of it
+        ([-2.5, 0], [1]),
+        ([4, 6.5], [4]),
     ],
 )
 def test_a_column_tells_only_the_stretches_that_it_touches(
