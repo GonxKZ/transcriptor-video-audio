@@ -4,7 +4,6 @@ import statistics
 import time
 import wave
 from collections.abc import Callable, Iterator
-from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -114,31 +113,38 @@ def test_a_range_begins_and_ends_where_it_was_asked(
     rate: float,
     end: float,
 ) -> None:
-    changes: list[tuple[QMediaPlayer.PlaybackState, float]] = []
+    states: list[QMediaPlayer.PlaybackState] = []
+    begun: list[float] = []
+    stopped: list[float] = []
+
+    def follow(position: int) -> None:
+        # The sound begins a while after the player says that it plays, and the
+        # positions come late: the soonest of these moments is the good one
+        if position > 1000:
+            begun.append(time.perf_counter() - (position / 1000 - 1) / rate)
 
     def note(state: QMediaPlayer.PlaybackState) -> None:
-        changes.append((state, time.perf_counter()))
+        states.append(state)
+        if state == PAUSED:
+            stopped.append(1 + (time.perf_counter() - min(begun)) * rate)
 
+    player.position_changed.connect(follow)
     player.state_changed.connect(note)
     player.load(recording)
     player.set_rate(rate)
 
-    # Each of them lasts one second. The first one does not wait for the file
+    # The first one does not wait for the file
     for _ in range(3):
+        begun.clear()
         positions.clear()
-        player.play_range(1.0, end)
+        player.play_range(1, end)
         qtbot.waitUntil(lambda: player.state == PAUSED, timeout=20_000)
         qtbot.waitUntil(lambda: positions[-1] == end * 1000)
         assert min(positions) >= 1000
         player.stop()
 
-    assert [state for state, _ in changes] == [PLAYING, PAUSED, STOPPED] * 3
-    lasted = [
-        paused - playing
-        for (state, playing), (_, paused) in pairwise(changes)
-        if state == PLAYING
-    ]
-    assert statistics.median(lasted) == pytest.approx(1, abs=0.05)
+    assert states == [PLAYING, PAUSED, STOPPED] * 3
+    assert statistics.median(stopped) == pytest.approx(end, abs=0.05)
 
 
 @pytest.mark.parametrize(("before", "after"), [(0.5, 2), (2, 0.5)])
