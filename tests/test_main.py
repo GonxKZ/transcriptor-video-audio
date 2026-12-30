@@ -230,6 +230,26 @@ def test_works_in_a_temporary_folder_when_it_cannot_write_in_its_own(
     assert list(temporary.glob("transcriptor-*")) == []
 
 
+def test_opens_even_without_room_for_a_temporary_folder(
+    person: Person, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A full disk usually has both folders."""
+    (tmp_path / "file").touch()
+    monkeypatch.setenv("TRANSCRIPTOR_HOME", str(tmp_path / "file" / "data"))
+    full_disk = """
+import tempfile
+
+def mkdtemp(*args):
+    raise OSError(28, "No space left on device")
+
+tempfile.mkdtemp = mkdtemp
+"""
+
+    assert person.run(EMPTY_WINDOW, full_disk) == 0
+
+    assert [note for note in person.notes if "cannot write in" in note]
+
+
 def test_the_errors_of_any_thread_are_written_and_shown(
     person: Person, data: Path
 ) -> None:
@@ -258,6 +278,28 @@ def use():
         error = f"RuntimeError: it failed in {where}"
         assert log(data).count(f"\n{error}\n") == 1
         assert len([note for note in person.notes if error in note]) == 1
+
+
+def test_ends_after_showing_what_failed_while_it_was_closing(person: Person) -> None:
+    fails_on_closing = """
+from types import SimpleNamespace
+
+def fail():
+    raise RuntimeError("it failed on closing")
+
+class Window(QMainWindow):
+    def closeEvent(self, event):
+        worker = threading.Thread(target=fail)
+        worker.start()
+        worker.join()
+
+sys.modules["transcriptor.ui.main_window"] = SimpleNamespace(MainWindow=Window)
+"""
+
+    assert person.run(fails_on_closing) == 0
+
+    [note] = person.notes
+    assert "it failed on closing" in note
 
 
 def test_a_window_that_cannot_open_says_why(person: Person, data: Path) -> None:

@@ -134,6 +134,7 @@ def test_what_fails_in_another_thread_is_shown_in_the_one_of_the_window(
     messenger = Messenger()
     messenger.window = QWidget()
     qtbot.addWidget(messenger.window)
+    messenger.window.show()
 
     thread = threading.Thread(target=messenger.tell, args=("It failed.", TRACE))
     thread.start()

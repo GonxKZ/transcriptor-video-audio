@@ -72,4 +72,7 @@ class Messenger(QObject):
         self._told.emit(message, details)
 
     def _show(self, message: str, details: str) -> None:
-        show_error(self.window, "Transcriptor", message, details)
+        # With a parent that is already closed, Qt would show the dialog and then go on
+        # for ever without any window
+        parent = self.window if self.window and self.window.isVisible() else None
+        show_error(parent, "Transcriptor", message, details)

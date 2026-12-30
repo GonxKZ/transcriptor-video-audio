@@ -4,6 +4,7 @@ import logging
 import sys
 import threading
 from collections.abc import Callable, Iterator
+from importlib.metadata import version
 from pathlib import Path
 
 import pytest
@@ -80,7 +81,7 @@ def test_keeps_what_the_application_says_and_the_warnings_of_the_rest(
 def test_begins_with_the_versions(told: Told) -> None:
     first_line = written().splitlines()[0]
 
-    assert "Transcriptor 0.1.0" in first_line
+    assert f"Transcriptor {version('transcriptor-video-audio')}" in first_line
     assert f"Python {sys.version_info.major}.{sys.version_info.minor}" in first_line
 
 

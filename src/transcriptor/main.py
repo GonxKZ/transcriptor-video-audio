@@ -70,29 +70,38 @@ def _open_window(
 
 
 def _open_window_without_saving(app: QApplication, folder: Path) -> int:
-    """Work in a folder that lasts as long as the window."""
+    """Work in a folder that lasts as long as the window, if there is room for it."""
+    notice = (
+        f"Transcriptor cannot write in {folder}. You can work, but the settings and "
+        "the transcriptions will be lost when you close the window. Export what you "
+        "want to keep."
+    )
+    reason = _what_prevents_writing(folder)
+    try:
+        temporary = TemporaryDirectory(
+            prefix="transcriptor-", ignore_cleanup_errors=True
+        )
+    except OSError:  # It is usually in the same disk, which can be full
+        return _open_window(app, notice, reason)
+    with temporary:
+        with suppress(OSError):
+            shutil.copy(settings_file(), temporary.name)
+        os.environ["TRANSCRIPTOR_HOME"] = temporary.name
+        return _open_window(app, notice, reason)
+
+
+def _what_prevents_writing(folder: Path) -> OSError | None:
+    """Return the answer of the system, because Qt only says that it cannot lock."""
     probe = folder / "probe"
-    reason = None
     try:
         folder.mkdir(parents=True, exist_ok=True)
-        probe.write_text("If Transcriptor can write this, it deletes it at once.")
+        probe.write_text("Transcriptor deletes this as soon as it can write it.")
     except OSError as error:
-        reason = error  # Qt only says that it could not lock
+        return error
     finally:
         with suppress(OSError):
             probe.unlink()
-
-    with TemporaryDirectory(prefix="transcriptor-", ignore_cleanup_errors=True) as own:
-        with suppress(OSError):
-            shutil.copy(settings_file(), own)
-        os.environ["TRANSCRIPTOR_HOME"] = own
-        return _open_window(
-            app,
-            f"Transcriptor cannot write in {folder}. You can work, but the settings "
-            "and the transcriptions will be lost when you close the window. Export "
-            "what you want to keep.",
-            reason,
-        )
+    return None
 
 
 if __name__ == "__main__":
