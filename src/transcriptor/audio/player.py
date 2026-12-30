@@ -40,7 +40,7 @@ class AudioPlayer(QObject):
         self._player.mediaStatusChanged.connect(self._go_to_the_first_position)
         self._player.errorOccurred.connect(self._explain)
 
-    def load(self, file_path: str | Path) -> None:
+    def load(self, file_path: str) -> None:
         """Open a recording. What is asked for meanwhile is done when it is open."""
         self._forget_the_range()
         self._name = Path(file_path).name
@@ -48,7 +48,7 @@ class AudioPlayer(QObject):
         self._first_position = 0
         # Without this, a file that has changed would not be opened again
         self._player.setSource(QUrl())
-        self._player.setSource(QUrl.fromLocalFile(str(file_path)))
+        self._player.setSource(QUrl.fromLocalFile(file_path))
 
     def play(self) -> None:
         """Start, or go on from where it was, up to the end of the recording."""

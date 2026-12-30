@@ -1,7 +1,6 @@
 """The drawing of a recording, where a click chooses a moment."""
 
 import threading
-from pathlib import Path
 from typing import Any
 
 import numpy as np
@@ -33,7 +32,7 @@ class _Reading(threading.Thread):
     thread may be the last one to hold it, when only that of the window can destroy it.
     """
 
-    def __init__(self, path: str | Path) -> None:
+    def __init__(self, path: str) -> None:
         super().__init__(name="waveform", daemon=True)
         self.outcome: Peaks | PeaksError | None = None
         self.cancelled = threading.Event()
@@ -145,7 +144,7 @@ class WaveformWidget(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self._view)
 
-    def load_audio(self, file_path: str | Path) -> None:
+    def load_audio(self, file_path: str) -> None:
         """Draw a file as soon as it is read, instead of the one before."""
         self.clear()
         self._reading = _Reading(file_path)
