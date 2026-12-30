@@ -23,8 +23,8 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - tmp_p04/chosen.py
-          - tmp_p04/order.py
+          - tmp_p04/last.py
+          - tmp_p04/every_piece.py ui/error_dialog.py 0 1
           - -m pytest
     runs-on: ubuntu-24.04
     timeout-minutes: 25

@@ -39,7 +39,6 @@ def show_error(
     row.addWidget(icon, alignment=Qt.AlignmentFlag.AlignTop)
     row.addWidget(text, stretch=1)
 
-    # The first button that is made is the one that Enter presses
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
     buttons.rejected.connect(dialog.reject)
     if details:
@@ -54,6 +53,9 @@ def show_error(
     layout = QVBoxLayout(dialog)
     layout.addLayout(row)
     layout.addWidget(buttons)
+    # The one that Enter presses. With the style sheet of the window, Qt would take the
+    # one on the left, which copies the details and leaves the dialog there
+    buttons.button(QDialogButtonBox.StandardButton.Close).setDefault(True)
     dialog.exec()
     dialog.deleteLater()  # Its parent would keep it
 

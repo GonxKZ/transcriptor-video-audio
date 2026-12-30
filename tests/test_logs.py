@@ -441,12 +441,14 @@ def test_without_a_console_what_is_printed_goes_to_the_log(
 
     with recording(tell_nobody):
         print("Error exporting", "SRT")
+        print("The lines of Windows end in another way", end="\r\n")
         sys.stderr.write("\r 10%|#   ")
         sys.stderr.flush()
         sys.stderr.write("\r100%|####\n")
 
     assert sys.stdout is None
     assert "INFO MainThread transcriptor.console: Error exporting SRT" in written()
+    assert "The lines of Windows end in another way" in written()
     assert "WARNING MainThread transcriptor.console: 100%|####" in written()
     assert "10%" not in written()
 

@@ -85,7 +85,8 @@ def test_a_saved_setting_is_read_by_the_next_start(home: Path) -> None:
 def test_what_is_wrong_in_the_file_does_not_lose_the_rest(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    good = {"version": 1, "language": "es", "theme": "dark", "use_diarization": True}
+    good = {"version": 1, "language": "es", "theme": "dark"}
+    good |= {"use_word_alignment": True, "use_diarization": True}
     write(good | {"colour": "red", "model_size": "gigantic", "beam_size": "x"})
 
     assert asdict(ConfigManager().settings) == FACTORY | good
