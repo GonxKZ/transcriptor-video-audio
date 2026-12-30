@@ -3,12 +3,15 @@
 import wave
 from pathlib import Path
 
+import numpy as np
 import pytest
-from PySide6.QtGui import QColor
+from numpy.typing import NDArray
+from PySide6.QtGui import QImage
 from pytestqt.qtbot import QtBot
 
 from transcriptor.pipeline.streaming import ProcessingStage, ProcessingState
 from transcriptor.ui.main_window import MainWindow
+from transcriptor.ui.waveform_widget import WaveformWidget
 from transcriptor.utils.config import ConfigManager
 
 # The threads that transcribe, align and tell the speakers apart still die when they
@@ -16,6 +19,34 @@ from transcriptor.utils.config import ConfigManager
 some_threads_die = pytest.mark.filterwarnings(
     "ignore::pytest.PytestUnhandledThreadExceptionWarning"
 )
+
+
+def picture_of(waveform: WaveformWidget) -> NDArray[np.uint32]:
+    """Take a picture of the drawing of the sound, with a number for each color."""
+    # The window gives it more or less room as it changes, and then two pictures of it
+    # could not be compared
+    waveform.setFixedSize(400, 300)
+    image = waveform.grab().toImage().convertToFormat(QImage.Format.Format_RGB32)
+    pixels = np.frombuffer(image.constBits(), np.uint32)
+    return pixels.reshape(image.height(), image.width()).copy()
+
+
+def halves_with_sound(
+    waveform: WaveformWidget, empty: NDArray[np.uint32]
+) -> tuple[bool, bool]:
+    """Tell in which halves of the drawing there is something taller than a flat line.
+
+    It looks at what has changed since the drawing was empty, and only above the middle:
+    the numbers of the axis change too, but they are below.
+    """
+    height, width = empty.shape
+    changed = picture_of(waveform) != empty
+    tall = changed[: height // 2].sum(axis=0) > height / 20
+    first, second = (
+        bool(tall[int(start * width) : int(end * width)].mean() > 0.5)
+        for start, end in ((0.1, 0.4), (0.6, 0.9))
+    )
+    return first, second
 
 
 def test_fits_in_the_screen(window: MainWindow) -> None:
@@ -48,22 +79,36 @@ def test_adding_a_video_ends_in_the_drawing_of_its_sound(
     window = MainWindow()
     qtbot.addWidget(window)
     waveform = window.process_panel.waveform
+    empty = picture_of(waveform)
+    heard: list[ProcessingState] = []
+    window.progress_updated.connect(heard.append)
 
     window.project_area.file_added.emit(str(video))
-    qtbot.waitUntil(lambda: waveform.audio_data is not None, timeout=60_000)
 
-    samples = waveform.audio_data
-    assert samples is not None
-    assert samples.shape == pytest.approx((16000,), abs=1600)
-    assert waveform.sample_rate == 16000
-    # The peaks of the video reach an eighth, and changing the volume doubles them
-    assert samples.max() > 0.2
+    # The tone lasts as long as the video
+    qtbot.waitUntil(
+        lambda: halves_with_sound(waveform, empty) == (True, True), timeout=60_000
+    )
+    [wav] = {
+        state.result
+        for state in heard
+        if state.stage is ProcessingStage.EXTRACT_AUDIO and state.status == "completed"
+    }
+    with wave.open(str(wav)) as file:
+        samples = np.frombuffer(file.readframes(file.getnframes()), np.int16)
+    # The drawing fits its own height, so it does not tell the volume. The peaks of the
+    # video reach an eighth, and changing the volume doubles them
+    assert samples.max() > 0.2 * 32767
 
 
 def test_draws_the_audio_of_the_file_that_was_added(
-    window: MainWindow, tmp_path: Path
+    qtbot: QtBot, window: MainWindow, tmp_path: Path
 ) -> None:
-    def color_above_the_middle(name: str, samples: bytes) -> QColor:
+    waveform = window.process_panel.waveform
+    empty = picture_of(waveform)
+    silence, loudest = bytes(800), b"\xff\x7f\x00\x80" * 200
+
+    def add(name: str, samples: bytes) -> None:
         wav = tmp_path / name
         with wave.open(str(wav), "wb") as file:
             file.setparams((1, 2, 16000, 0, "NONE", "not compressed"))
@@ -78,13 +123,15 @@ def test_draws_the_audio_of_the_file_that_was_added(
                 result=str(wav),
             )
         )
-        picture = window.process_panel.waveform.grab().toImage()
-        return picture.pixelColor(picture.width() // 2, picture.height() // 4)
 
-    silence = color_above_the_middle("silence.wav", bytes(1600))
-    loudest = color_above_the_middle("loudest.wav", b"\xff\x7f\x00\x80" * 400)
+    add("early.wav", loudest + silence)
+    qtbot.waitUntil(
+        lambda: halves_with_sound(waveform, empty) == (True, False), timeout=60_000
+    )
 
-    assert loudest != silence
+    # Whether the first drawing goes away is for the tests of the waveform itself
+    add("late.wav", silence + loudest)
+    qtbot.waitUntil(lambda: halves_with_sound(waveform, empty)[1], timeout=60_000)
 
 
 @some_threads_die
