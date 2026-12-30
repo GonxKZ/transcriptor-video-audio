@@ -267,6 +267,21 @@ def test_cuts_where_the_voice_stops_for_long(format: str) -> None:
 
 
 @both_formats
+@pytest.mark.parametrize(
+    ("silence", "shown"), [(1.5, "Bueno,"), (1.4, "Bueno, hoy vamos a hablar")]
+)
+def test_a_silence_counts_from_a_second_and_a_half(
+    format: str, silence: float, shown: str
+) -> None:
+    phrase = said(
+        ("Bueno,", 0, 0.5),
+        ("hoy vamos a hablar del pan y del horno.", 0.5 + silence, 8),
+    )
+
+    assert play(format, phrase)[0].shown == shown
+
+
+@both_formats
 def test_a_word_before_a_silence_can_be_read(format: str) -> None:
     phrase = said(("Vale,", 3, 3.2), ("empezamos con la reunión de hoy.", 9, 11))
 
