@@ -84,8 +84,9 @@ class AudioPlayer(QObject):
     def set_rate(self, factor: float) -> None:
         """Set how fast it plays, where 1 is the speed of the recording."""
         self._player.setPlaybackRate(factor)
-        # The next position tells when the range ends now
-        self._end_timer.stop()
+        if self._is_playing():
+            # The next position tells when the range ends now
+            self._end_timer.stop()
 
     @property
     def state(self) -> QMediaPlayer.PlaybackState:

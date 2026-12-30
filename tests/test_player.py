@@ -181,6 +181,21 @@ def test_the_end_of_a_range_has_time_to_be_heard(
     assert moments[1000] - moments[PAUSED] > 0.04
 
 
+def test_a_change_of_speed_at_the_last_moment_does_not_move_the_end(
+    qtbot: QtBot, player: AudioPlayer, recording: str, positions: list[int]
+) -> None:
+    def change(state: QMediaPlayer.PlaybackState) -> None:
+        if state == PAUSED:
+            player.set_rate(2)
+
+    player.state_changed.connect(change)
+    player.load(recording)
+    player.play_range(0.5, 1)
+
+    qtbot.waitUntil(lambda: player.state == PAUSED)
+    qtbot.waitUntil(lambda: positions[-1] == 1000)
+
+
 def test_what_plays_as_soon_as_a_range_ends_is_not_cut(
     qtbot: QtBot, player: AudioPlayer, recording: str, positions: list[int]
 ) -> None:
