@@ -1,34 +1,51 @@
-# type: ignore
-"""
-Robust streaming pipeline with fault tolerance for audio processing.
+"""The way of a file from the moment when it is added until its text is ready.
+
+Two threads do it, and each one leaves the heavy work to a process of its own. The
+first answers at once if the file is already done, and the second transcribes the rest,
+one after another. The window only gives orders and listens, so it never waits.
 """
 
-import hashlib
-import json
+import errno
 import logging
-import os
+import tempfile
 import threading
 import time
-from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, dataclass
+import traceback
+from collections import deque
+from collections.abc import Callable, Generator, Iterable
+from contextlib import closing, contextmanager, suppress
+from dataclasses import asdict, dataclass, field, replace
 from enum import Enum
 from pathlib import Path
-from queue import Queue
 from typing import Any
 
-from ..audio.extraction import ExtractionError, extract_audio
-from ..audio.vad import SileroVAD
-from ..transcription.aligner import WhisperXAligner
-from ..transcription.diarizer import PyannoteDiarizer
-from ..transcription.faster_whisper import FasterWhisperTranscriber
+from ..audio.extraction import ExtractedAudio, extract_audio
+from ..transcription import Sentence, models
+from ..transcription.worker import (
+    EngineFactory,
+    Extract,
+    Heard,
+    Listening,
+    Progress,
+    Task,
+    TaskCancelled,
+    TaskError,
+    Transcribe,
+    Worker,
+    create_engine,
+)
 from ..utils.config import AppSettings
+from . import jobs
 
 logger = logging.getLogger(__name__)
 
+IDLE = 5 * 60  # seconds that a process stays with nothing to do
+EXTRACTION = 0.05  # how much of the whole job it is
+LOADING = 0.1  # how much of the transcription it is to get the model
+
 
 class ProcessingStage(Enum):
-    """Stages of the processing pipeline."""
+    """Stages of a job. Nobody does all of them yet."""
 
     EXTRACT_AUDIO = "extract_audio"
     VAD_SEGMENTATION = "vad_segmentation"
@@ -39,884 +56,568 @@ class ProcessingStage(Enum):
     EXPORT = "export"
 
 
-@dataclass
+@dataclass(frozen=True)
 class ProcessingState:
-    """State of a processing task."""
+    """How a file is going at some moment."""
 
     file_path: str
     stage: ProcessingStage
-    status: str  # "pending", "running", "completed", "failed"
-    progress: float  # 0.0 to 1.0
-    result: Any | None = None
-    error: str | None = None
+    status: str  # pending, running, paused, completed, failed or cancelled
+    progress: float  # of the stage, from 0 to 1
+    result: Any | None = None  # the WAV of the extraction, the sentences of the export
+    error: str | None = None  # what has happened and what to do, for the user
     timestamp: float = 0.0
-    overall: float | None = None  # of the whole job, 0.0 to 1.0
+    overall: float | None = None  # of the whole job, from 0 to 1. It never goes back
     message: str | None = None  # for the user
-    details: dict[str, Any] | None = None  # language, model, device, warnings...
+    # Any of language, model, device, duration, warnings and traceback
+    details: dict[str, Any] | None = None
 
-    def to_dict(self) -> dict:
-        """Convert to dictionary for serialization."""
-        return {
-            "file_path": self.file_path,
-            "stage": self.stage.value,
-            "status": self.status,
-            "progress": self.progress,
-            "result": self.result,
-            "error": self.error,
-            "timestamp": self.timestamp,
-            "overall": self.overall,
-            "message": self.message,
-            "details": self.details,
-        }
 
-    @classmethod
-    def from_dict(cls, data: dict) -> "ProcessingState":
-        """Create from dictionary."""
-        data["stage"] = ProcessingStage(data["stage"])
-        return cls(**data)
+class ProcessingError(Exception):
+    """A file has not been transcribed. The message is for the user."""
+
+    details = ""
+
+
+@dataclass(eq=False)
+class _Request:
+    """A file that somebody has asked for."""
+
+    path: str
+    only_audio: bool = False
+    stage: ProcessingStage = ProcessingStage.EXTRACT_AUDIO
+    progress: float = 0.0
+    overall: float = 0.0
+    details: dict[str, Any] = field(default_factory=dict[str, Any])
+    job: jobs.Job | None = None
+    cancelled: threading.Event = field(default_factory=threading.Event)
+    given_up: bool = False  # cancelled by the user, and not because the program closes
+    ended: bool = False
+    answered: threading.Event = field(default_factory=threading.Event)
+    result: list[Sentence] = field(default_factory=list[Sentence])
+    error: str | None = None
+
+
+class _Lane:
+    """A thread that attends one request at a time, in the order in which they come."""
+
+    def __init__(
+        self,
+        name: str,
+        worker: Worker,
+        attend: Callable[[_Request, Worker], None],
+        begin: Callable[[], None] = lambda: None,
+    ) -> None:
+        self.worker = worker
+        self._name = name
+        self._attend = attend
+        self._begin = begin
+        self._waiting: deque[_Request] = deque()
+        self._current: _Request | None = None
+        self._changed = threading.Condition()
+        self._closing = False
+        self._thread: threading.Thread | None = None
+
+    def start(self) -> None:
+        self._closing = False
+        if not (self._thread and self._thread.is_alive()):
+            self._thread = threading.Thread(
+                target=self._run, name=self._name, daemon=True
+            )
+            self._thread.start()
+
+    def add(self, request: _Request) -> None:
+        with self._changed:
+            self._waiting.append(request)
+            self._changed.notify()
+
+    def requests(self) -> list[_Request]:
+        """Return what is not finished, starting with what is being done."""
+        with self._changed:
+            current = [self._current] if self._current else []
+            return [r for r in (*current, *self._waiting) if not r.ended]
+
+    def remove(self, request: _Request) -> bool:
+        """Take a request out of the queue. Return whether it was still there."""
+        with self._changed:
+            found = request in self._waiting
+            if found:
+                self._waiting.remove(request)
+            return found
+
+    def close(self) -> None:
+        """Take no more requests. The one in progress has to be cancelled apart."""
+        with self._changed:
+            self._closing = True
+            self._changed.notify()
+
+    def join(self) -> None:
+        """Wait for the thread to end, and end its process."""
+        if self._thread:
+            self._thread.join(1)
+        self.worker.stop()
+
+    def _run(self) -> None:
+        self._begin()
+        while request := self._next():
+            self._attend(request, self.worker)
+
+    def _next(self) -> _Request | None:
+        with self._changed:
+            self._current = None
+            while not (self._waiting or self._closing):
+                if not self._changed.wait(IDLE if self.worker.running else None):
+                    self.worker.stop()
+            if not self._closing:
+                self._current = self._waiting.popleft()
+            return self._current
 
 
 class StreamingPipeline:
-    """
-    Robust streaming pipeline with fault tolerance for audio processing.
+    """Takes files to their transcription, one by one and without blocking anybody.
 
-    The pipeline divides work into stages connected by queues:
-    1. Ingestion and extraction with FFmpeg
-    2. VAD + optional diarization
-    3. Transcription with GPU workers
-    4. Alignment for word-level timing
-    5. Merge and compact segments
-    6. Export to various formats
-
-    Each stage writes idempotent states to disk so processing can resume
-    after interruption without reprocessing.
+    Each sentence is saved when it is recognized, and a job that was left halfway goes
+    on from the last one. The callbacks can be called from any thread.
     """
 
     def __init__(
         self,
-        workspace_dir: str,
+        workspace_dir: str | Path,
         settings: AppSettings,
-        max_workers: int = 4,
-        gpu_devices: list[str] = None,
-    ):
-        """
-        Initialize the streaming pipeline.
-
-        Args:
-            workspace_dir: Directory for temporary files and state tracking
-            settings: Settings of the application
-            max_workers: Maximum number of concurrent workers
-            gpu_devices: List of GPU devices to use (e.g., ["cuda:0", "cuda:1"])
-        """
+        *,
+        engine_factory: EngineFactory | None = None,
+    ) -> None:
         self.workspace_dir = Path(workspace_dir)
-        self.settings = settings
         self.workspace_dir.mkdir(parents=True, exist_ok=True)
+        self.settings = replace(settings)
+        create = engine_factory or create_engine
+        self._reception = _Lane("reception", Worker(create), self._receive, self._clean)
+        self._engine = _Lane("engine", Worker(create), self._transcribe)
+        self._lanes = (self._reception, self._engine)  # in the order of a request
+        self._folders: dict[str, Path] = {}
+        self._paused = False
+        self._pause_changed = threading.Condition()
+        self._on_progress: Callable[[ProcessingState], None] | None = None
+        self._on_completion: Callable[[str, Any], None] | None = None
 
-        self.max_workers = max_workers
-        self.gpu_devices = gpu_devices or ["cuda:0"] if self._has_cuda() else ["cpu"]
+    # What the window can ask for
 
-        # Create subdirectories
-        self.temp_dir = self.workspace_dir / "temp"
-        self.temp_dir.mkdir(exist_ok=True)
+    def set_progress_callback(
+        self, callback: Callable[[ProcessingState], None]
+    ) -> None:
+        """Set who hears how the files are going."""
+        self._on_progress = callback
 
-        self.states_dir = self.workspace_dir / "states"
-        self.states_dir.mkdir(exist_ok=True)
+    def set_completion_callback(self, callback: Callable[[str, Any], None]) -> None:
+        """Set who gets the sentences of each file."""
+        self._on_completion = callback
 
-        self.segments_dir = self.workspace_dir / "segments"
-        self.segments_dir.mkdir(exist_ok=True)
+    def set_settings(self, settings: AppSettings) -> None:
+        """Change the settings, from the next job on."""
+        self.settings = replace(settings)
 
-        # Initialize components
-        self.vad = SileroVAD()
+    def start_workers(self) -> None:
+        """Start to attend requests. There is no process until the first file."""
+        for lane in self._lanes:
+            lane.start()
 
-        # Thread pools
-        self.cpu_executor = ThreadPoolExecutor(max_workers=max_workers)
-        self.gpu_executors = {
-            device: ThreadPoolExecutor(
-                max_workers=1
-            )  # One worker per GPU to avoid oversubscription
-            for device in self.gpu_devices
-        }
+    def stop_workers(self) -> None:
+        """Stop at once. What has been done is saved, to go on another day."""
+        for lane in self._lanes:
+            lane.close()
+        for lane in self._lanes:
+            for request in lane.requests():
+                self._cancel(lane, request)
+        for lane in self._lanes:
+            lane.join()
 
-        # Processing queues
-        self.extraction_queue = Queue()
-        self.vad_queue = Queue()
-        self.transcription_queue = Queue()
-        self.alignment_queue = Queue()
-        self.diarization_queue = Queue()
-        self.merge_queue = Queue()
-        self.export_queue = Queue()
+    def start_processing(self, file_path: str) -> None:
+        """Transcribe a file when its turn comes, or give what was saved of it."""
+        self._ask_for(file_path)
 
-        # Worker threads
-        self.workers = []
+    def process_file(self, file_path: str) -> list[Sentence]:
+        """Transcribe a file and wait for its sentences."""
+        self.start_workers()
+        request = self._ask_for(file_path)
+        request.answered.wait()
+        if request.error:
+            raise ProcessingError(request.error)
+        return request.result
 
-        # Callbacks
-        self.progress_callback: Callable[[ProcessingState], None] | None = None
-        self.completion_callback: Callable[[str, Any], None] | None = None
+    def prepare_audio(self, file_path: str) -> None:
+        """Extract the audio of a file if it is not there, and nothing else."""
+        self._ask_for_audio(file_path)
 
-    def _has_cuda(self) -> bool:
-        """Check if CUDA is available."""
+    def cancel(self, file_path: str) -> None:
+        """Stop working on a file, without offering to go on another day."""
+        found = False
+        for lane in self._lanes:
+            for request in lane.requests():
+                if request.path == file_path:
+                    found = request.given_up = True
+                    self._cancel(lane, request)
+        if not found:
+            self._give_up(file_path)
+
+    def pause(self) -> None:
+        """Stop when the sentence in progress ends."""
+        self._set_pause(True)
+
+    def resume(self) -> None:
+        """Go on after a pause."""
+        self._set_pause(False)
+
+    def unfinished(self) -> list[str]:
+        """Return the files that were left halfway, starting with the oldest job."""
+        busy = {request.path for request in self._requests()}
+        paths = (job.source for job in jobs.unfinished(self.workspace_dir))
+        return [path for path in paths if path not in busy and Path(path).is_file()]
+
+    def job_dir(self, file_path: str) -> Path:
+        """Return the folder where the work on a file is kept."""
+        if file_path in self._folders:
+            return self._folders[file_path]
+        return self.workspace_dir / jobs.fingerprint(file_path, self._effective())
+
+    def workspace_size(self) -> int:
+        """Return how many bytes the audio and the transcriptions take."""
+        return jobs.size(self.workspace_dir)
+
+    def clear_workspace(self) -> int:
+        """Delete all the work except the one in progress. Return the bytes it frees."""
+        busy = {request.job.folder for request in self._requests() if request.job}
+        return jobs.clear(self.workspace_dir, busy)
+
+    # The orders
+
+    def _requests(self) -> list[_Request]:
+        """Return all that is not finished."""
+        return [request for lane in self._lanes for request in lane.requests()]
+
+    def _ask_for(self, path: str) -> _Request:
+        """Put a file in the queue, unless it is already on its way."""
+        for request in self._requests():
+            if request.path == path and not request.only_audio:
+                return request
+        request = _Request(path)
+        self._reception.add(request)
+        return request
+
+    def _ask_for_audio(self, path: str, overall: float = 0.0) -> None:
+        """Put the audio of a file in the queue, unless somebody has already done it."""
+        if not any(r.only_audio and r.path == path for r in self._requests()):
+            self._reception.add(_Request(path, only_audio=True, overall=overall))
+
+    def _cancel(self, lane: _Lane, request: _Request) -> None:
+        """Take a request out of its lane, or stop it if it is being attended."""
+        lane.worker.cancel(request.cancelled)
+        with self._pause_changed:
+            self._pause_changed.notify_all()
+        if lane.remove(request):
+            self._drop(request)
+
+    def _set_pause(self, paused: bool) -> None:
+        with self._pause_changed:
+            self._paused = paused
+            self._pause_changed.notify_all()
+
+    # What each thread does
+
+    def _receive(self, request: _Request, worker: Worker) -> None:
+        """Give a file that is already done, and leave the others for the engine."""
+        with self._answering(request):
+            settings = self._effective()
+            job = self._open(request, settings)
+            if request.only_audio:
+                self._extract(request, job, settings, worker)
+            elif job.status == "completed":
+                self._give(request, job)
+            else:
+                self._tell(request, "pending", "Waiting for its turn")
+                self._engine.add(request)
+                # Somebody may have cancelled it when it was in neither of the queues
+                if request.cancelled.is_set() and self._engine.remove(request):
+                    raise TaskCancelled
+
+    def _transcribe(self, request: _Request, worker: Worker) -> None:
+        """Do what is left of a job, with the settings that there are now."""
+        with self._answering(request):
+            self._wait_if_paused(request)
+            settings = self._effective()
+            job = self._open(request, settings)
+            if job.status != "completed":
+                self._give_up(request.path, instead=job)
+                job.write(status="running", source=request.path)
+                self._extract(request, job, settings, worker)
+                self._listen(request, job, settings, worker)
+                job.write(status="completed")
+            self._give(request, job)
+
+    def _clean(self) -> None:
+        """Leave the folder of the jobs as somebody who opens the program wants it."""
         try:
-            import torch
+            jobs.clean(self.workspace_dir)
+        except OSError as error:
+            logger.warning("The old audio could not be deleted: %s", error)
 
-            return torch.cuda.is_available()
-        except ImportError:
-            return False
+    # The steps of a job
 
-    def set_progress_callback(self, callback: Callable[[ProcessingState], None]):
-        """
-        Set callback for progress updates.
-
-        Args:
-            callback: Function to call with ProcessingState updates
-        """
-        self.progress_callback = callback
-
-    def set_completion_callback(self, callback: Callable[[str, Any], None]):
-        """
-        Set callback for completion notifications.
-
-        Args:
-            callback: Function to call when processing completes (file_path, result)
-        """
-        self.completion_callback = callback
-
-    def set_settings(self, settings: AppSettings):
-        """
-        Change the settings that the next job will read.
-
-        The files that are already in the queue stay there.
-
-        Args:
-            settings: Settings of the application
-        """
-        self.settings = settings
-
-    def get_state_file_path(self, file_path: str, stage: ProcessingStage) -> Path:
-        """
-        Get the path to the state file for a given file and stage.
-
-        Args:
-            file_path: Path to the input file
-            stage: Processing stage
-
-        Returns:
-            Path to the state file
-        """
-        # Create a hash of the file path and stage
-        file_hash = hashlib.md5(
-            f"{file_path}_{stage.value}".encode(), usedforsecurity=False
-        ).hexdigest()
-        return self.states_dir / f"{file_hash}.json"
-
-    def save_state(self, state: ProcessingState):
-        """
-        Save processing state to disk.
-
-        Args:
-            state: Processing state to save
-        """
-        state_file = self.get_state_file_path(state.file_path, state.stage)
+    def _open(self, request: _Request, settings: AppSettings) -> jobs.Job:
+        """Find what is saved of a file with some settings."""
         try:
-            with open(state_file, "w") as f:
-                json.dump(state.to_dict(), f, indent=2)
-            logger.debug(f"Saved state for {state.file_path} at stage {state.stage}")
-        except Exception as e:
-            logger.error(f"Failed to save state for {state.file_path}: {e}")
+            name = jobs.fingerprint(request.path, settings)
+        except FileNotFoundError as error:
+            raise ProcessingError(
+                "The file does not exist. It may have been moved, renamed or deleted."
+            ) from error
+        except OSError as error:
+            raise ProcessingError(
+                f"The file cannot be read ({error.strerror}). Check its permissions "
+                "and the disk where it is."
+            ) from error
+        job = request.job = jobs.Job(self.workspace_dir / name)
+        self._folders[request.path] = job.folder
+        request.details = {"model": settings.model_size, **job.details}
+        request.details["warnings"] = [*_missing(settings), *job.warnings]
+        return job
 
-    def load_state(
-        self, file_path: str, stage: ProcessingStage
-    ) -> ProcessingState | None:
-        """
-        Load processing state from disk.
+    def _extract(
+        self, request: _Request, job: jobs.Job, settings: AppSettings, worker: Worker
+    ) -> None:
+        """Get the audio of a file, unless it is already there."""
+        if not job.wav.exists():
+            self._tell(request, "running", "Extracting the audio")
+            job.folder.mkdir(parents=True, exist_ok=True)
+            # In a folder of its own, because the other thread may want the same audio,
+            # and because this way nothing is left behind if somebody cancels
+            with tempfile.TemporaryDirectory(
+                dir=job.folder, ignore_cleanup_errors=True
+            ) as folder:
+                wav = Path(folder, jobs.WAV)
+                louder = settings.normalize_loudness
+                task = Extract(extract_audio, request.path, wav, louder)
+                self._follow(request, job, worker, task)
+                if not job.wav.exists():
+                    wav.replace(job.wav)
+        self._tell_audio(request, job)
 
-        Args:
-            file_path: Path to the input file
-            stage: Processing stage
-
-        Returns:
-            Processing state or None if not found
-        """
-        state_file = self.get_state_file_path(file_path, stage)
-        if not state_file.exists():
-            return None
-
-        try:
-            with open(state_file) as f:
-                data = json.load(f)
-            state = ProcessingState.from_dict(data)
-            logger.debug(f"Loaded state for {file_path} at stage {stage}")
-            return state
-        except Exception as e:
-            logger.error(f"Failed to load state for {file_path}: {e}")
-            return None
-
-    def start_processing(self, file_path: str):
-        """
-        Start processing a file.
-
-        Args:
-            file_path: Path to the input audio/video file
-        """
-        logger.info(f"Starting processing for {file_path}")
-
-        # Create initial state
-        state = ProcessingState(
-            file_path=file_path,
-            stage=ProcessingStage.EXTRACT_AUDIO,
-            status="pending",
-            progress=0.0,
-            timestamp=time.time(),
+    def _listen(
+        self, request: _Request, job: jobs.Job, settings: AppSettings, worker: Worker
+    ) -> None:
+        """Get the sentences that are left."""
+        request.stage, request.progress = ProcessingStage.TRANSCRIPTION, 0.0
+        self._wait_if_paused(request)
+        self._tell(request, "running", "Preparing the transcription")
+        task = Transcribe(
+            audio=job.wav,
+            settings=settings,
+            language=job.details.get("language") or settings.language,
+            start_at=job.sentences[-1]["end"] if job.sentences else 0.0,
         )
+        self._follow(request, job, worker, task)
 
-        # Save initial state
-        self.save_state(state)
+    def _follow(
+        self, request: _Request, job: jobs.Job, worker: Worker, task: Task
+    ) -> None:
+        """Have a task done. Save what comes out of it and tell the window."""
+        with closing(worker.run(task, request.cancelled)) as notices:
+            for notice in notices:
+                if isinstance(notice, Progress):
+                    whole = LOADING if isinstance(task, Transcribe) else 1.0
+                    done = whole * notice.done
+                    self._tell(request, "running", notice.message, progress=done)
+                elif isinstance(notice, ExtractedAudio):
+                    self._warn(request, job, notice.warnings)
+                elif isinstance(notice, Listening):
+                    details = asdict(notice)
+                    job.write(details=details)
+                    request.details |= details
+                    self._tell_position(request, job)
+                elif isinstance(notice, Heard):
+                    job.write(sentence=notice.sentence)
+                    self._tell_position(request, job)
+                    self._wait_if_paused(request)
+                else:
+                    job.write(details={"device": notice.device})
+                    request.details["device"] = notice.device
+                    self._warn(request, job, notice.warnings)
 
-        # Add to extraction queue
-        self.extraction_queue.put(file_path)
+    def _give(self, request: _Request, job: jobs.Job) -> None:
+        """Hand over the sentences of a finished job."""
+        saved_before = request.stage is ProcessingStage.EXTRACT_AUDIO
+        if saved_before and job.wav.exists():
+            self._tell_audio(request, job)
+        if not job.wav.exists():
+            # The text does not wait for a sound that was deleted
+            self._ask_for_audio(request.path, overall=1.0)
+        request.stage = ProcessingStage.EXPORT
+        request.result = job.sentences
+        message = "Transcription finished" if job.sentences else "No speech found"
+        self._tell(request, "completed", message, progress=1.0, result=job.sentences)
 
-    def prepare_audio(self, file_path: str):
-        """
-        Extract the audio of a file, or find what is already there, and nothing else.
+    def _give_up(self, path: str, instead: jobs.Job | None = None) -> None:
+        """Forget the unfinished jobs of a file, except the one that goes on now."""
+        for job in jobs.unfinished(self.workspace_dir):
+            if job.source == path and not (instead and job.folder == instead.folder):
+                job.write(status="cancelled")
 
-        It works in its own thread. The progress callback receives the extraction
-        stage: completed, with the path of the WAV as its result, or failed.
+    def _wait_if_paused(self, request: _Request) -> None:
+        if self._paused:
+            self._tell(request, "paused", "Paused")
+            with self._pause_changed:
+                self._pause_changed.wait_for(
+                    lambda: not self._paused or request.cancelled.is_set()
+                )
+            if request.cancelled.is_set():
+                raise TaskCancelled
+            self._tell(request, "running", "Resuming")
 
-        Args:
-            file_path: Path to the input audio/video file
-        """
-        threading.Thread(
-            target=self._prepare_audio, args=(file_path,), daemon=True
-        ).start()
+    # The answers
 
-    def _prepare_audio(self, file_path: str):
-        """Tell where the audio of a file is, extracting it if needed."""
-        state = self.load_state(file_path, ProcessingStage.EXTRACT_AUDIO)
-        if state and state.status == "completed" and os.path.exists(state.result):
-            self._publish(state)
-        else:
-            self._extract(file_path)
-
-    def _publish(self, state: ProcessingState):
-        """Save a state and tell it to whoever is listening."""
-        self.save_state(state)
-        if self.progress_callback:
-            self.progress_callback(state)
-
-    def _extract(self, file_path: str) -> ProcessingState:
-        """Extract the audio of a file and return how it went."""
-        state = ProcessingState(
-            file_path=file_path,
-            stage=ProcessingStage.EXTRACT_AUDIO,
-            status="running",
-            progress=0.0,
-            timestamp=time.time(),
-        )
-        self._publish(state)
-
+    @contextmanager
+    def _answering(self, request: _Request) -> Generator[None]:
+        """Say how a request ends when it does not end well, whatever happens."""
         try:
-            audio = extract_audio(
-                file_path, self.temp_dir / f"{Path(file_path).stem}.wav", normalize=True
+            yield
+        except TaskCancelled:
+            self._drop(request)
+        except (ProcessingError, TaskError) as error:
+            self._fail(request, str(error), error.details)
+        except OSError as error:
+            # The original file has already been read, so this is the folder of the job
+            reason = (
+                "The disk is full. Free some space"
+                if error.errno == errno.ENOSPC
+                else f"The work cannot be saved ({error.strerror}). Check the disk"
             )
-        except ExtractionError as e:
-            state.status = "failed"
-            state.error = str(e)
-        else:
-            state.status = "completed"
-            state.progress = 1.0
-            state.result = str(audio.path)
-        state.timestamp = time.time()
-        self._publish(state)
-        return state
+            message = f"{reason} and add the file again, to go on from the same place."
+            self._fail(request, message, traceback.format_exc())
+        except Exception as error:
+            what = f"{type(error).__name__}: {error}"
+            message = f"Something unexpected has gone wrong ({what})."
+            self._fail(request, message, traceback.format_exc())
 
-    def _extraction_worker(self):
-        """Worker for audio extraction stage."""
-        while True:
-            try:
-                file_path = self.extraction_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
+    def _fail(self, request: _Request, message: str, details: str) -> None:
+        logger.error("%a failed: %s\n%s", request.path, message, details)
+        if request.job and request.job.status == "running":
+            with suppress(OSError):
+                request.job.write(status="failed")
+        if details:
+            request.details["traceback"] = details
+        request.error = message
+        self._tell(request, "failed", message, error=message)
 
-                logger.info(f"Extracting audio from {file_path}")
+    def _drop(self, request: _Request) -> None:
+        """Say that a request is cancelled, and that nobody wants to go on with it."""
+        if request.given_up:
+            with suppress(OSError):
+                self._give_up(request.path)
+        request.error = "The transcription was cancelled."
+        self._tell(request, "cancelled", "Cancelled")
 
-                # Check if we already have a completed state
-                state = self.load_state(file_path, ProcessingStage.EXTRACT_AUDIO)
-                if state and state.status == "completed":
-                    logger.info(
-                        f"Skipping extraction for {file_path} (already completed)"
-                    )
-                    self.vad_queue.put(file_path)
-                    self.extraction_queue.task_done()
-                    continue
+    def _warn(self, request: _Request, job: jobs.Job, warnings: Iterable[str]) -> None:
+        """Keep, only once, what the user has to know of a job that goes on."""
+        known = request.details["warnings"]
+        new = [warning for warning in warnings if warning not in known]
+        if new and not request.only_audio:
+            job.write(warnings=new)
+        request.details["warnings"] = [*known, *new]
 
-                if self._extract(file_path).status == "completed":
-                    # Add to next stage
-                    self.vad_queue.put(file_path)
+    def _tell_audio(self, request: _Request, job: jobs.Job) -> None:
+        message, wav = "The audio is ready", str(job.wav)
+        self._tell(request, "completed", message, progress=1.0, result=wav)
 
-                self.extraction_queue.task_done()
+    def _tell_position(self, request: _Request, job: jobs.Job) -> None:
+        """Tell how far the transcription has got."""
+        duration = job.details["duration"]
+        end = job.sentences[-1]["end"] if job.sentences else 0.0
+        heard = min(1.0, end / duration) if duration else 0.0
+        done = LOADING + (1 - LOADING) * heard
+        self._tell(request, "running", "Transcribing", progress=done)
 
-            except Exception as e:
-                logger.error(f"Error in extraction worker: {e}")
-                # Continue processing other items
-
-    def _vad_worker(self):
-        """Worker for VAD segmentation stage."""
-        while True:
-            try:
-                file_path = self.vad_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
-
-                logger.info(f"Performing VAD segmentation on {file_path}")
-
-                # Check if we already have a completed state
-                state = self.load_state(file_path, ProcessingStage.VAD_SEGMENTATION)
-                if state and state.status == "completed":
-                    logger.info(f"Skipping VAD for {file_path} (already completed)")
-                    self.transcription_queue.put(file_path)
-                    self.vad_queue.task_done()
-                    continue
-
-                # Load previous stage result
-                extract_state = self.load_state(
-                    file_path, ProcessingStage.EXTRACT_AUDIO
-                )
-                if not extract_state or extract_state.status != "completed":
-                    logger.error(f"Missing or incomplete extraction for {file_path}")
-                    self.vad_queue.task_done()
-                    continue
-
-                audio_path = extract_state.result
-
-                # Update state to running
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.VAD_SEGMENTATION,
-                    status="running",
-                    progress=0.0,
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Perform VAD segmentation
-                segments = self.vad.segment_audio(
-                    audio_path,
-                    str(self.segments_dir),
-                    threshold=0.5,
-                    min_speech_duration=0.5,
-                    min_silence_duration=0.5,
-                    margin=0.2,
-                )
-
-                if segments is not None:
-                    # Update state to completed
-                    state.status = "completed"
-                    state.progress = 1.0
-                    state.result = segments
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-
-                    # Add to next stage
-                    self.transcription_queue.put(file_path)
-                else:
-                    # Update state to failed
-                    state.status = "failed"
-                    state.error = "VAD segmentation failed"
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-
-                self.vad_queue.task_done()
-
-            except Exception as e:
-                logger.error(f"Error in VAD worker: {e}")
-                # Continue processing other items
-
-    def _transcription_worker(self):
-        """Worker for transcription stage."""
-        # Get next available GPU device
-        device = self.gpu_devices[0]  # Simplified for now
-
-        # Initialize transcriber for this worker
-        transcriber = FasterWhisperTranscriber(
-            model_size=self.settings.get("model_size", "large-v3"),
-            device=device,
-            compute_type=self.settings.get("compute_type", "float16")
-            if "cuda" in device
-            else "float32",
+    def _tell(
+        self,
+        request: _Request,
+        status: str,
+        message: str,
+        *,
+        progress: float | None = None,
+        result: Any = None,
+        error: str | None = None,
+    ) -> None:
+        """Tell whoever listens how a request is going."""
+        if progress is not None:
+            request.progress = progress
+        done = request.progress
+        if not request.only_audio:
+            before, after = {
+                ProcessingStage.EXTRACT_AUDIO: (0.0, EXTRACTION),
+                ProcessingStage.TRANSCRIPTION: (EXTRACTION, 1.0),
+            }.get(request.stage, (1.0, 1.0))
+            done = before + (after - before) * done
+        request.overall = max(request.overall, done)
+        state = ProcessingState(
+            file_path=request.path,
+            stage=request.stage,
+            status=status,
+            progress=request.progress,
+            result=result,
+            error=error,
+            timestamp=time.time(),
+            overall=request.overall,
+            message=message,
+            details=dict(request.details),
         )
-
-        while True:
-            try:
-                file_path = self.transcription_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
-
-                logger.info(f"Transcribing {file_path} on {device}")
-
-                # Check if we already have a completed state
-                state = self.load_state(file_path, ProcessingStage.TRANSCRIPTION)
-                if state and state.status == "completed":
-                    logger.info(
-                        f"Skipping transcription for {file_path} (already completed)"
-                    )
-                    self.alignment_queue.put(file_path)
-                    self.transcription_queue.task_done()
-                    continue
-
-                # Load previous stage result
-                vad_state = self.load_state(file_path, ProcessingStage.VAD_SEGMENTATION)
-                if not vad_state or vad_state.status != "completed":
-                    logger.error(f"Missing or incomplete VAD for {file_path}")
-                    self.transcription_queue.task_done()
-                    continue
-
-                segment_paths = vad_state.result
-
-                # Update state to running
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.TRANSCRIPTION,
-                    status="running",
-                    progress=0.0,
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Transcribe each segment
-                transcriptions = []
-                total_segments = len(segment_paths)
-
-                for i, segment_path in enumerate(segment_paths):
-                    # Update progress
-                    progress = i / total_segments
-                    state.progress = progress
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-
-                    # Transcribe segment
-                    result = transcriber.transcribe(
-                        segment_path,
-                        language=self.settings.get("language")
-                        or None,  # Auto-detect if None
-                        task="transcribe",
-                        beam_size=5,
-                        temperature=0.0,
-                    )
-
-                    if result:
-                        transcriptions.append(
-                            {"segment_path": segment_path, "result": result}
-                        )
-
-                # Update state to completed
-                state.status = "completed"
-                state.progress = 1.0
-                state.result = transcriptions
-                state.timestamp = time.time()
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Add to next stage
-                self.alignment_queue.put(file_path)
-                self.transcription_queue.task_done()
-
-            except Exception as e:
-                logger.error(f"Error in transcription worker: {e}")
-                # Continue processing other items
-
-    def _alignment_worker(self):
-        """Worker for word alignment stage."""
-        aligner = WhisperXAligner(device=self.gpu_devices[0])
-
-        while True:
-            try:
-                file_path = self.alignment_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
-
-                logger.info(f"Aligning words for {file_path}")
-
-                # Check for completed state
-                state = self.load_state(file_path, ProcessingStage.ALIGNMENT)
-                if state and state.status == "completed":
-                    logger.info(
-                        f"Skipping alignment for {file_path} (already completed)"
-                    )
-                    self.diarization_queue.put(file_path)
-                    self.alignment_queue.task_done()
-                    continue
-
-                # Load results from previous stages
-                transcription_state = self.load_state(
-                    file_path, ProcessingStage.TRANSCRIPTION
-                )
-                audio_state = self.load_state(file_path, ProcessingStage.EXTRACT_AUDIO)
-
-                if (
-                    not all([transcription_state, audio_state])
-                    or transcription_state.status != "completed"
-                ):
-                    logger.error(f"Missing or incomplete transcription for {file_path}")
-                    self.alignment_queue.task_done()
-                    continue
-
-                # Update state to running
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.ALIGNMENT,
-                    status="running",
-                    progress=0.0,
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Prepare data for alignment
-                # The result from transcription is a list of dicts, each with a
-                # TranscriptionResult
-                all_segments = []
-                language = None
-                for item in transcription_state.result:
-                    transcription_result = item["result"]
-                    if not language:
-                        language = transcription_result["language"]
-                    # We need to convert the TranscriptionSegment objects back to dicts
-                    # for whisperx
-                    for seg in transcription_result["segments"]:
-                        all_segments.append(
-                            {
-                                "text": seg["text"],
-                                "start": seg["start"],
-                                "end": seg["end"],
-                            }
-                        )
-
-                # Perform alignment
-                aligned_result = aligner.align_words(
-                    segments=all_segments,
-                    audio_path=audio_state.result,
-                    language=language,
-                )
-
-                if aligned_result:
-                    state.status = "completed"
-                    state.progress = 1.0
-                    state.result = aligned_result
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-                    self.diarization_queue.put(file_path)
-                else:
-                    state.status = "failed"
-                    state.error = "Word alignment failed"
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-
-                self.alignment_queue.task_done()
-
-            except Exception as e:
-                logger.error(f"Error in alignment worker: {e}")
-
-    def _diarization_worker(self):
-        """Worker for speaker diarization stage."""
-        diarization_enabled = self.settings.get("diarization", True)
-        hf_token = self.settings.get("hf_token", None)
-        diarizer = (
-            PyannoteDiarizer(device=self.gpu_devices[0], hf_token=hf_token)
-            if diarization_enabled
-            else None
+        exported = status == "completed" and request.stage is ProcessingStage.EXPORT
+        # Before telling it: whoever hears it can ask for the same file again
+        request.ended = (
+            exported
+            or status in {"failed", "cancelled"}
+            or (request.only_audio and status == "completed")
         )
+        _call(self._on_progress, state)
+        if exported:
+            _call(self._on_completion, request.path, result)
+        if request.ended:
+            request.answered.set()
 
-        while True:
-            try:
-                file_path = self.diarization_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
+    def _effective(self) -> AppSettings:
+        """Return the settings that a job would have now, once they are checked."""
+        settings = self.settings
+        name = models.choose(settings.model_size, settings.backend)
+        if name not in models.MODELS:
+            raise ProcessingError(
+                f"There is no model called {name}. Choose another one in the settings."
+            )
+        language = (settings.language or "").strip().lower() or None
+        if language and language not in models.MODELS[name].languages:
+            raise ProcessingError(
+                f'"{language}" is not the code of a language that the model knows. '
+                "Correct it in the settings, or leave it empty to detect the language."
+            )
+        return replace(settings, model_size=name, language=language)
 
-                if not diarization_enabled:
-                    logger.info(f"Skipping diarization for {file_path} (disabled)")
-                    self.merge_queue.put(file_path)
-                    self.diarization_queue.task_done()
-                    continue
 
-                logger.info(f"Diarizing speakers for {file_path}")
+def _call(callback: Callable[..., None] | None, *arguments: Any) -> None:
+    """Call who listens. If it fails, the rest of the files have to go on."""
+    if callback:
+        try:
+            callback(*arguments)
+        except Exception:
+            logger.exception("Somebody who listens to the pipeline has failed")
 
-                # Check for completed state
-                state = self.load_state(file_path, ProcessingStage.DIARIZATION)
-                if state and state.status == "completed":
-                    logger.info(
-                        f"Skipping diarization for {file_path} (already completed)"
-                    )
-                    self.merge_queue.put(file_path)
-                    self.diarization_queue.task_done()
-                    continue
 
-                # Load audio path from extraction stage
-                audio_state = self.load_state(file_path, ProcessingStage.EXTRACT_AUDIO)
-                if not audio_state or audio_state.status != "completed":
-                    logger.error(
-                        f"Missing or incomplete audio extraction for {file_path}"
-                    )
-                    self.diarization_queue.task_done()
-                    continue
-
-                # Update state to running
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.DIARIZATION,
-                    status="running",
-                    progress=0.0,
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Perform diarization
-                diarization_result = diarizer.diarize(audio_state.result)
-
-                if diarization_result:
-                    state.status = "completed"
-                    state.progress = 1.0
-                    # Convert result to dict for JSON serialization
-                    state.result = [asdict(seg) for seg in diarization_result]
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-                    self.merge_queue.put(file_path)
-                else:
-                    state.status = "failed"
-                    state.error = "Speaker diarization failed"
-                    state.timestamp = time.time()
-                    self.save_state(state)
-                    if self.progress_callback:
-                        self.progress_callback(state)
-
-                self.diarization_queue.task_done()
-
-            except Exception as e:
-                logger.error(f"Error in diarization worker: {e}")
-
-    def _merge_worker(self):
-        """Worker for merging alignment and diarization results."""
-        while True:
-            try:
-                file_path = self.merge_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
-
-                logger.info(f"Merging results for {file_path}")
-
-                # Check for completed state
-                state = self.load_state(file_path, ProcessingStage.MERGE_SEGMENTS)
-                if state and state.status == "completed":
-                    logger.info(f"Skipping merge for {file_path} (already completed)")
-                    self.export_queue.put(file_path)
-                    self.merge_queue.task_done()
-                    continue
-
-                # Load results from previous stages
-                alignment_state = self.load_state(file_path, ProcessingStage.ALIGNMENT)
-                diarization_state = self.load_state(
-                    file_path, ProcessingStage.DIARIZATION
-                )
-
-                if not alignment_state or alignment_state.status != "completed":
-                    logger.error(f"Missing or incomplete alignment for {file_path}")
-                    self.merge_queue.task_done()
-                    continue
-
-                # Update state to running
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.MERGE_SEGMENTS,
-                    status="running",
-                    progress=0.0,
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Perform the merge
-                aligned_segments = alignment_state.result
-                diarization_segments = (
-                    diarization_state.result if diarization_state else []
-                )
-
-                # Create a timeline of speakers from diarization
-                speaker_timeline = {
-                    (seg["start"], seg["end"]): seg["speaker"]
-                    for seg in diarization_segments
-                }
-
-                # Assign speaker to each word
-                final_segments = []
-                for segment in aligned_segments:
-                    if "words" in segment:
-                        for word in segment["words"]:
-                            word_mid_point = (
-                                word["start"] + (word["end"] - word["start"]) / 2
-                            )
-                            assigned_speaker = "UNKNOWN"
-                            for (start, end), speaker in speaker_timeline.items():
-                                if start <= word_mid_point <= end:
-                                    assigned_speaker = speaker
-                                    break
-                            word["speaker"] = assigned_speaker
-                    final_segments.append(segment)
-
-                state.status = "completed"
-                state.progress = 1.0
-                state.result = final_segments
-                state.timestamp = time.time()
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                self.export_queue.put(file_path)
-                self.merge_queue.task_done()
-
-            except Exception as e:
-                logger.error(f"Error in merge worker: {e}")
-
-    def _export_worker(self):
-        """Worker for exporting results stage."""
-        while True:
-            try:
-                file_path = self.export_queue.get(timeout=1)
-                if file_path is None:  # Shutdown signal
-                    break
-
-                logger.info(f"Exporting results for {file_path}")
-
-                # Load final merged data
-                merged_state = self.load_state(
-                    file_path, ProcessingStage.MERGE_SEGMENTS
-                )
-                if not merged_state or merged_state.status != "completed":
-                    logger.error(f"Missing or incomplete merge for {file_path}")
-                    self.export_queue.task_done()
-                    continue
-
-                # Final state update
-                state = ProcessingState(
-                    file_path=file_path,
-                    stage=ProcessingStage.EXPORT,
-                    status="completed",
-                    progress=1.0,
-                    result=merged_state.result,  # Pass final result
-                    timestamp=time.time(),
-                )
-                self.save_state(state)
-                if self.progress_callback:
-                    self.progress_callback(state)
-
-                # Notify completion callback with the final result
-                if self.completion_callback:
-                    self.completion_callback(file_path, state.result)
-
-                self.export_queue.task_done()
-
-            except Exception as e:
-                logger.error(f"Error in export worker: {e}")
-
-    def start_workers(self):
-        """Start all pipeline workers."""
-        logger.info("Starting pipeline workers")
-
-        worker_map = {
-            self._extraction_worker: min(2, self.max_workers),
-            self._vad_worker: min(2, self.max_workers),
-            self._alignment_worker: 1,  # Typically CPU-bound
-            self._diarization_worker: 1,
-            self._merge_worker: 1,
-            self._export_worker: 1,
-        }
-
-        # Start CPU-bound workers
-        for worker_func, count in worker_map.items():
-            for _ in range(count):
-                worker = threading.Thread(target=worker_func, daemon=True)
-                worker.start()
-                self.workers.append(worker)
-
-        # Start GPU-bound workers (transcription)
-        for _ in self.gpu_devices:
-            worker = threading.Thread(target=self._transcription_worker, daemon=True)
-            worker.start()
-            self.workers.append(worker)
-
-        logger.info(f"Started {len(self.workers)} workers")
-
-    def stop_workers(self):
-        """Stop all pipeline workers."""
-        logger.info("Stopping pipeline workers")
-
-        # Send shutdown signals to all queues
-        queues = [
-            self.extraction_queue,
-            self.vad_queue,
-            self.transcription_queue,
-            self.alignment_queue,
-            self.diarization_queue,
-            self.merge_queue,
-            self.export_queue,
-        ]
-        for q in queues:
-            for _ in range(self.max_workers * 2):  # Ensure all workers get signal
-                q.put(None)
-
-        # Wait for workers to finish
-        for worker in self.workers:
-            worker.join(timeout=5)
-
-        # Shutdown thread pools
-        self.cpu_executor.shutdown(wait=True)
-        for executor in self.gpu_executors.values():
-            executor.shutdown(wait=True)
-
-        logger.info("All workers stopped")
-
-    def process_file(self, file_path: str) -> Any | None:
-        """
-        Process a file synchronously.
-
-        Args:
-            file_path: Path to the input file
-
-        Returns:
-            Processing result or None if failed
-        """
-        # Start processing
-        self.start_processing(file_path)
-
-        # Wait for completion (simplified - in reality, you'd have a more sophisticated
-        # mechanism)
-        max_wait_time = 300  # 5 minutes
-        start_time = time.time()
-
-        while time.time() - start_time < max_wait_time:
-            # Check if processing is complete
-            state = self.load_state(file_path, ProcessingStage.EXPORT)
-            if state and state.status == "completed":
-                return state.result
-
-            time.sleep(1)
-
-        logger.warning(f"Processing timeout for {file_path}")
-        return None
+def _missing(settings: AppSettings) -> list[str]:
+    """Say what the settings ask for and this version does not do yet."""
+    missing: list[str] = []
+    if settings.use_word_alignment:
+        missing.append(
+            "The settings ask to align the words, which this version cannot do yet. "
+            "Their times are the ones of the speech engine."
+        )
+    if settings.use_diarization:
+        missing.append(
+            "The settings ask to tell the speakers apart, which this version cannot do "
+            "yet."
+        )
+    return missing

@@ -49,6 +49,8 @@ def home(
         monkeypatch.setenv("USERPROFILE", str(home))
         for variable in ("HF_HOME", "TORCH_HOME", "XDG_CACHE_HOME"):
             monkeypatch.delenv(variable, raising=False)
+        # The engine works in another process, where refused_hosts does not reach
+        monkeypatch.setenv("HF_HUB_OFFLINE", "1")
     return home
 
 
