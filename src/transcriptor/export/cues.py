@@ -14,7 +14,7 @@ WIDTH = 42  # characters in a line, and there are two lines at most
 
 # Milliseconds, like every time in this module
 LONGEST = 7000  # that a subtitle can stay on the screen
-BRIEF = 1000  # that it stays if it would last nothing, or if the phrase is cut there
+BRIEF = 1000  # for what comes too late, and for what goes before a cut
 PAUSE = 1500  # of silence that are worth an empty screen
 
 
@@ -48,9 +48,10 @@ def cut(segments: Iterable[Segment], *, names_first: bool) -> list[Cue]:
     cues.sort(key=lambda cue: cue.start)
     free = 0  # when the previous subtitle goes
     for cue, following in zip_longest(cues, cues[1:]):
+        lasts = cue.end - cue.start
         cue.start = max(cue.start, free)
         if cue.end <= cue.start:
-            cue.end = cue.start + BRIEF
+            cue.end = cue.start + min(lasts or BRIEF, BRIEF)
         cue.end = min(cue.end, cue.start + LONGEST)
         if following and following.start > cue.start:
             cue.end = min(cue.end, following.start)

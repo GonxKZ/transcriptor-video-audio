@@ -378,8 +378,13 @@ def test_without_words_the_letters_share_the_time_of_the_phrase(format: str) -> 
     [
         pytest.param([(3, 4), (1, 2)], [(1000, 2000), (3000, 4000)], id="unsorted"),
         pytest.param([(0, 5), (3, 6)], [(0, 3000), (3000, 6000)], id="over the next"),
-        pytest.param([(4, 6), (4, 5)], [(4000, 6000), (6000, 7000)], id="at once"),
+        pytest.param([(4, 6), (4, 6)], [(4000, 6000), (6000, 7000)], id="at once"),
         pytest.param([(0, 1), (0, 9)], [(0, 1000), (1000, 8000)], id="one waits"),
+        pytest.param(
+            [(4, 6), (4, 6), (6, 6.5), (6.5, 7), (7, 7.5)],
+            [(4000, 6000), (6000, 7000), (7000, 7500), (7500, 8000), (8000, 8500)],
+            id="the delay does not grow",
+        ),
         pytest.param([(5, 5)], [(5000, 6000)], id="no time"),
         pytest.param([(5, 5), (5.4, 6)], [(5000, 5400), (5400, 6000)], id="no room"),
         pytest.param([(0, 30)], [(0, 7000)], id="too long"),
