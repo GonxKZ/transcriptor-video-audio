@@ -1,0 +1,231 @@
+"""What the tests of the extraction did not look at."""
+
+import struct
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from transcriptor.audio.extraction import (
+    MEDIA_EXTENSIONS,
+    ExtractionError,
+    extract_audio,
+)
+
+from .media.containers.samples import (
+    FOLDER,
+    Samples,
+    Track,
+    falling_whistle,
+    find,
+    read,
+    whistle,
+    write,
+)
+
+NOISE = np.random.default_rng(0).bytes(20_000)
+PAGE = "<html><body>Página no encontrada</body></html>\n".encode() * 100
+
+on_linux = pytest.mark.skipif(sys.platform != "linux", reason="It is done with Linux")
+
+
+@pytest.fixture
+def target(tmp_path: Path) -> Path:
+    return tmp_path / "work" / "audio.wav"
+
+
+def noise(seconds: float, rate: int) -> Samples:
+    """A sound that takes as many bytes as a voice."""
+    dice = np.random.default_rng(1)
+    return dice.normal(0, 0.02, round(seconds * rate)).astype(np.float32)
+
+
+@pytest.mark.parametrize("extension", MEDIA_EXTENSIONS)
+@pytest.mark.parametrize(
+    ("content", "message"),
+    [(PAGE, "contains text"), (NOISE, "is not an audio or video file")],
+    ids=["a page", "noise"],
+)
+def test_no_extension_turns_anything_into_a_recording(
+    tmp_path: Path, target: Path, extension: str, content: bytes, message: str
+) -> None:
+    source = tmp_path / f"download{extension}"
+    source.write_bytes(content)
+
+    with pytest.raises(ExtractionError, match=message):
+        extract_audio(source, target)
+
+    assert not target.exists()
+
+
+def test_notes_are_not_taken_for_a_picture(tmp_path: Path, target: Path) -> None:
+    source = tmp_path / "notes.txt"
+    source.write_bytes(PAGE)
+
+    with pytest.raises(ExtractionError, match="contains text"):
+        extract_audio(source, target)
+
+
+@on_linux
+def test_a_device_is_not_read(target: Path) -> None:
+    with pytest.raises(ExtractionError, match="is not a file"):
+        extract_audio("/dev/zero", target)
+
+
+def test_one_wrong_time_does_not_move_what_follows(
+    tmp_path: Path, target: Path
+) -> None:
+    sounds = [(0, whistle(3, 44100)), (3, falling_whistle(rate=44100))]
+    source = write(tmp_path / "talk.flv", Track(sounds, "aac", 44100))
+    content = bytearray(source.read_bytes())
+    # Each tag starts with its type, its size and its time in milliseconds, whose
+    # fourth byte goes behind the other three. The first tag goes after 13 bytes
+    tag = 13
+    for _ in range(60):
+        tag += 15 + int.from_bytes(content[tag + 1 : tag + 4], "big")
+    assert content[tag] == 8
+    content[tag + 7] = 1
+    source.write_bytes(content)
+
+    audio = extract_audio(source, target)
+
+    assert find(falling_whistle(), read(target)) == pytest.approx(3, abs=0.1)
+    [warning] = audio.warnings
+    assert "is damaged" in warning
+
+
+@pytest.mark.parametrize("bit_rate", [16000, 64000])
+def test_a_long_hole_in_an_ogg_does_not_move_what_follows(
+    tmp_path: Path, target: Path, bit_rate: int
+) -> None:
+    """A failed download leaves zeros over the sound, and not between two pieces."""
+    talk = noise(24, 48000)
+    talk[: 2 * 48000] = whistle(rate=48000)
+    talk[20 * 48000 : 22 * 48000] = falling_whistle(rate=48000)
+    track = Track([(0, talk)], "libopus", 48000, bit_rate)
+    source = write(tmp_path / "voice.ogg", track)
+    content = bytearray(source.read_bytes())
+    second = len(content) // 24
+    content[3 * second : 18 * second] = bytes(15 * second)
+    source.write_bytes(content)
+
+    extract_audio(source, target)
+
+    assert find(whistle(), read(target)) == pytest.approx(0, abs=0.1)
+    assert find(falling_whistle(), read(target)) == pytest.approx(20, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("order", "size", "warnings"),
+    [
+        ("<", 0, []),
+        ("<", 0xFFFFFFFF, []),
+        ("<", 0x7FFFF024, []),
+        (">", 64036, []),
+        ("<", 3_000_000_036, ["26:02:30"]),
+    ],
+    ids=["zero", "ffmpeg", "sox", "big-endian", "3 GB"],
+)
+def test_a_wav_only_warns_if_it_knows_its_size(
+    tmp_path: Path, target: Path, order: str, size: int, warnings: list[str]
+) -> None:
+    sound = (whistle() * 32767).astype(f"{order}i2").tobytes()
+    shape = struct.pack(f"{order}HHIIHH", 1, 1, 16000, 32000, 2, 16)
+    source = tmp_path / "recorder.wav"
+    source.write_bytes(
+        (b"RIFF" if order == "<" else b"RIFX")
+        + struct.pack(f"{order}I4s4sI", size, b"WAVE", b"fmt ", len(shape))
+        + shape
+        + struct.pack(f"{order}4sI", b"data", max(0, size - 36))
+        + sound
+    )
+
+    audio = extract_audio(source, target)
+
+    assert find(whistle(), read(target)) == pytest.approx(0, abs=0.01)
+    assert len(audio.warnings) == len(warnings)
+    assert all(told in text for told, text in zip(warnings, audio.warnings))
+
+
+def test_the_sound_of_an_mp4_can_end_before_its_picture(
+    tmp_path: Path, target: Path
+) -> None:
+    source = write(tmp_path / "film.mp4", Track([(0, whistle())], "aac"), video=6)
+
+    assert extract_audio(source, target).warnings == ()
+
+
+def test_what_is_missing_counts_from_the_start_of_the_file(
+    tmp_path: Path, target: Path
+) -> None:
+    track = Track([(5, whistle(12))], "aac")
+    source = write(
+        tmp_path / "talk.mp4", track, video=17, options={"movflags": "faststart"}
+    )
+    whole = source.read_bytes()
+    source.write_bytes(whole[: len(whole) * 3 // 4])
+
+    audio = extract_audio(source, target)
+
+    assert find(whistle(12)[:32000], read(target)) == pytest.approx(5, abs=0.1)
+    [warning] = audio.warnings
+    assert "The file lasts 0:00:17, but" in warning
+
+
+def test_the_clock_goes_on_after_starting_again(tmp_path: Path, target: Path) -> None:
+    first = write(tmp_path / "1.ts", Track([(0, whistle(4))], "aac"))
+    second = write(
+        tmp_path / "2.ts", Track([(0, whistle()), (5, falling_whistle())], "aac")
+    )
+    source = tmp_path / "broadcast.ts"
+    source.write_bytes(first.read_bytes() + second.read_bytes())
+
+    extract_audio(source, target)
+
+    assert find(falling_whistle(), read(target)) == pytest.approx(9.1, abs=0.2)
+
+
+def test_a_recording_that_changes_its_rate_is_read_to_the_end(
+    tmp_path: Path, target: Path
+) -> None:
+    plain = {"write_xing": "0", "id3v2_version": "0"}
+    source = tmp_path / "joined.mp3"
+    parts = [
+        write(
+            tmp_path / f"{rate}.mp3",
+            Track([(0, sound)], "libmp3lame", rate),
+            options=plain,
+        ).read_bytes()
+        for rate, sound in ((44100, whistle(rate=44100)), (32000, falling_whistle(rate=32000)))
+    ]
+    source.write_bytes(b"".join(parts))
+
+    extract_audio(source, target)
+
+    assert find(whistle(), read(target)) == pytest.approx(0, abs=0.1)
+    assert find(falling_whistle(), read(target)) == pytest.approx(2.1, abs=0.15)
+
+
+def test_a_long_title_does_not_fill_the_window(tmp_path: Path, target: Path) -> None:
+    source = write(
+        tmp_path / "film.mkv",
+        Track([(0, whistle())], title="palabra " * 100),
+        Track([(0, whistle())]),
+    )
+
+    [warning] = extract_audio(source, target).warnings
+
+    assert len(warning) < 150
+
+
+@pytest.mark.parametrize("extension", MEDIA_EXTENSIONS)
+def test_each_format_is_known_when_it_is_damaged(
+    tmp_path: Path, target: Path, extension: str
+) -> None:
+    start = (FOLDER / f"whistle{extension}").read_bytes()[:40]
+    source = tmp_path / f"cut{extension}"
+    source.write_bytes(start)
+
+    with pytest.raises(ExtractionError, match="is damaged or incomplete"):
+        extract_audio(source, target)

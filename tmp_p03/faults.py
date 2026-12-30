@@ -57,6 +57,17 @@ cases = [
  ("shape without the rate", "return frame.layout, frame.format.name, frame.sample_rate, frame.time_base", "return frame.layout, frame.format.name, 0, frame.time_base"),
  ("shape without the format", "return frame.layout, frame.format.name, frame.sample_rate, frame.time_base", 'return frame.layout, "", frame.sample_rate, frame.time_base'),
  ("mp3: one byte less", "self.size - 1 if", "self.size if"),
+ ("a clock that goes back, patched", "if time < previous or broken or (", "if broken or ("),
+ ("no limit", "broken = far and position + hole > end * RATE", "broken = False"),
+ ("limit without telling", "            reader.damaged = reader.damaged or broken\n", ""),
+ ("ogg is a broadcast", 'in ("mpegts", "mpeg")', 'in ("mpegts", "mpeg", "ogg")'),
+ ("no jumps, patched", 'broadcast = container.format.name in ("mpegts", "mpeg")', "broadcast = False"),
+ ("jumps in any format, patched", 'broadcast = container.format.name in ("mpegts", "mpeg")', "broadcast = True"),
+ ("flac of nothing", "if not right and not KNOWN_START.match(reader.start):", "if False:"),
+ ("WAV of unknown size, patched", " and not unknown else 0", " else 0"),
+ ("WAV big endian", 'reader.start.startswith(b"RIFF") and ', ""),
+ ("jump of an hour, patched", "far = hole > 10 * RATE", "far = hole > 3500 * RATE"),
+ ("jump of three seconds, patched", "far = hole > 10 * RATE", "far = hole > 3 * RATE"),
  ("mp3 without its size", 'self.size - 1 if self.name.endswith(".mp3") else -1', "-1"),
 ]
 only = sys.argv[1:]
@@ -64,7 +75,7 @@ def run(case):
     name, old, new = case
     if original.count(old) != 1: return f"NOT POSSIBLE {original.count(old)} | {name}"
     d = W/"lab"/"faults"/name.replace(" ", "_").replace(":", ""); shutil.rmtree(d, ignore_errors=True); shutil.copytree(W/"src", d/"src", ignore=shutil.ignore_patterns("__pycache__")); (d/M).write_text(original.replace(old, new))
-    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=no", "--no-header", "-rf", f"--basetemp={d}/tmp", "tests/test_extraction.py", "tests/test_extraction_failures.py"], cwd=W, env={**os.environ, "PYTHONPATH": str(d/"src"), "PYTHONDONTWRITEBYTECODE": "1"}, capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "--tb=no", "--no-header", "-rf", f"--basetemp={d}/tmp", *map(str, sorted(Path("tests").glob("test_extraction*.py")))], cwd=W, env={**os.environ, "PYTHONPATH": str(d/"src"), "PYTHONDONTWRITEBYTECODE": "1"}, capture_output=True, text=True)
     lines = r.stdout.strip().splitlines(); failed = [l.split("::")[1].split(" - ")[0] for l in lines if l.startswith("FAILED")]
     shutil.rmtree(d, ignore_errors=True)
     return f"{'noticed' if failed else 'ESCAPES'} | {name} | {lines[-1]} | {failed[:3]}"

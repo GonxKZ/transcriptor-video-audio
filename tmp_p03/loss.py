@@ -8,7 +8,7 @@ O = Path("lab/loss"); O.mkdir(parents=True, exist_ok=True)
 trials = int(sys.argv[1]) if len(sys.argv) > 1 else 60
 def sound(rate):
     s = np.random.default_rng(1).normal(0, .02, 60*rate).astype(np.float32); s[2*rate:4*rate] = whistle(rate=rate); s[50*rate:52*rate] = falling_whistle(rate=rate); return s
-for ext, codec, rate, video in ((".mp3","libmp3lame",44100,0),(".aac","aac",44100,0),(".ogg","libvorbis",44100,0),(".ogg","libopus",48000,0),(".m4a","aac",44100,0),(".mp4","aac",44100,60),(".mkv","aac",44100,60),(".webm","libopus",48000,60),(".flv","aac",44100,60),(".wma","wmav2",44100,0),(".avi","libmp3lame",44100,60),(".flac","flac",16000,0),(".ts","aac",44100,60)):
+for ext, codec, rate, video in ((".mp3","libmp3lame",44100,0),(".aac","aac",44100,0),(".ogg","libopus",48000,0),(".m4a","aac",44100,0),(".mp4","aac",44100,60),(".mkv","aac",44100,60),(".webm","libopus",48000,60),(".flv","aac",44100,60),(".wma","wmav2",44100,0),(".avi","libmp3lame",44100,60),(".flac","flac",16000,0),(".ts","aac",44100,60)):
     whole = np.frombuffer(write(O/f"x{ext}", Track([(0, sound(rate))], codec, rate, bit_rate=64000), video=video).read_bytes(), np.uint8)
     dice = np.random.default_rng(5); count = collections.Counter(); examples = []
     for n in range(trials):
