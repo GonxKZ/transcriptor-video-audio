@@ -239,8 +239,9 @@ def full_window(qtbot: QtBot, request: pytest.FixtureRequest) -> MainWindow:
     assert isinstance(beside, QSplitter)
     # Windows has an icon for this button, and then its text is not written
     toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
-    # Room for the five columns of the tree with any font
-    window.resize(2800, 1000)
+    # Room for the whole tree. Windows does not let a window be larger than the screen,
+    # unless it cannot have any other size
+    window.setFixedSize(2000, 1400)
     beside.setSizes([3, 1])
     window.show()
     tree.expandAll()
