@@ -1,6 +1,7 @@
 """Saving the settings of the application and reading them again."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -84,7 +85,8 @@ def test_a_saved_setting_is_read_by_the_next_start(home: Path) -> None:
 def test_what_is_wrong_in_the_file_does_not_lose_the_rest(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    good = {"version": 1, "language": "es", "theme": "dark", "use_diarization": True}
+    good = {"version": 1, "language": "es", "theme": "dark"}
+    good |= {"use_word_alignment": True, "use_diarization": True}
     write(good | {"colour": "red", "model_size": "gigantic", "beam_size": "x"})
 
     assert asdict(ConfigManager().settings) == FACTORY | good
@@ -260,6 +262,28 @@ def test_a_full_disk_leaves_the_old_settings_whole() -> None:
     [message] = told
     assert "settings" in message
     assert "[Errno 28]" in message
+
+
+def test_the_disk_has_the_new_settings_before_the_old_ones_go(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Otherwise, a power cut could leave an empty file in their place."""
+    config = ConfigManager()
+    assert config.save_settings()
+    before = settings_file().read_bytes()
+    draft = settings_file().with_name("settings.json.tmp")
+    in_the_disk: list[tuple[bytes, bytes]] = []
+    write_to_the_disk = os.fsync
+
+    def note(file: int) -> None:
+        write_to_the_disk(file)
+        in_the_disk.append((draft.read_bytes(), settings_file().read_bytes()))
+
+    monkeypatch.setattr(os, "fsync", note)
+    config.settings.theme = "dark"
+    assert config.save_settings()
+
+    assert in_the_disk == [(settings_file().read_bytes(), before)]
 
 
 def link(path: Path, target: Path) -> None:

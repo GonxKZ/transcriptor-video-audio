@@ -206,6 +206,20 @@ def test_works_with_the_keyboard_alone(dialog: SettingsDialog) -> None:
     assert dialog.result() == QDialog.DialogCode.Accepted
 
 
+def test_the_button_to_cancel_closes_it(dialog: SettingsDialog) -> None:
+    """Escape does too, but that is a matter of Qt."""
+    [cancel] = [
+        button
+        for button in dialog.findChildren(QPushButton)
+        if button.accessibleName() == "Cancel"
+    ]
+
+    cancel.click()
+
+    assert not dialog.isVisible()
+    assert dialog.result() == QDialog.DialogCode.Rejected
+
+
 def test_every_control_has_its_label(dialog: SettingsDialog) -> None:
     form = dialog.findChild(QFormLayout)
     assert form is not None
