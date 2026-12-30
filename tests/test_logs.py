@@ -1,0 +1,308 @@
+"""The log of the application, and the errors that nobody expects."""
+
+import logging
+import sys
+import threading
+from collections.abc import Callable, Iterator
+from pathlib import Path
+
+import pytest
+from pyqtgraph.exceptionHandling import ExceptionHandler
+
+from transcriptor.utils import logs
+from transcriptor.utils.logs import recording, report
+from transcriptor.utils.paths import logs_dir
+
+# Put together here, so that nobody takes it for a real one
+TOKEN = "hf_" + "a1B2c3" * 6
+needs_dev_full = pytest.mark.skipif(
+    not Path("/dev/full").exists(), reason="there is no device that is always full"
+)
+
+# The message and the details of each error that the person has seen
+type Told = list[tuple[str, str]]
+
+
+@pytest.fixture
+def told() -> Iterator[Told]:
+    """What a running log has asked to show to the person."""
+    told: Told = []
+    with recording(lambda message, details: told.append((message, details))):
+        yield told
+
+
+@pytest.fixture(autouse=True)
+def usual_hooks(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Put back the hooks of this process when each test ends."""
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    monkeypatch.setattr(threading, "excepthook", threading.excepthook)
+
+
+def tell_nobody(_message: str, _details: str) -> None:
+    pass
+
+
+def written() -> str:
+    return (logs_dir() / "transcriptor.log").read_text("utf-8")
+
+
+def fail(message: str = "lost") -> None:
+    raise KeyError(message)
+
+
+def in_this_thread(action: Callable[[], object]) -> None:
+    try:
+        action()
+    except BaseException as error:
+        # What Python and Qt do
+        sys.excepthook(type(error), error, error.__traceback__)
+
+
+def in_another_thread(action: Callable[[], object]) -> None:
+    thread = threading.Thread(target=action)
+    thread.start()
+    thread.join()
+
+
+def test_keeps_what_the_application_says_and_the_warnings_of_the_rest(
+    told: Told,
+) -> None:
+    logging.getLogger("transcriptor.pipeline").info("Extracting the audio")
+    logging.getLogger("library").info("a detail of a library")
+    logging.getLogger("library").warning("a warning of a library")
+
+    assert "INFO MainThread transcriptor.pipeline: Extracting the audio" in written()
+    assert "a detail of a library" not in written()
+    assert "a warning of a library" in written()
+    assert told == []
+
+
+def test_begins_with_the_versions(told: Told) -> None:
+    first_line = written().splitlines()[0]
+
+    assert "Transcriptor 0.1.0" in first_line
+    assert f"Python {sys.version_info.major}.{sys.version_info.minor}" in first_line
+
+
+def test_what_is_reported_is_written_and_told(told: Told) -> None:
+    report("There is a token in the settings.")
+    try:
+        fail()
+    except KeyError as error:
+        report("The settings could not be saved.", error)
+
+    assert told[0] == ("There is a token in the settings.", "")
+    message, details = told[1]
+    assert message == "The settings could not be saved.\n\nKeyError: 'lost'"
+    assert details.startswith("Traceback (most recent call last)")
+    assert "WARNING MainThread transcriptor: There is a token" in written()
+    assert "ERROR MainThread transcriptor: The settings could not" in written()
+    assert details.strip() in written()
+
+
+@pytest.mark.parametrize("run", [in_this_thread, in_another_thread])
+def test_an_error_nobody_expects_is_written_with_its_trace_and_told_once(
+    run: Callable[[Callable[[], None]], None], told: Told
+) -> None:
+    run(fail)
+
+    [(message, details)] = told
+    assert "KeyError: 'lost'" in message
+    assert "in fail" in details
+    assert written().count("Traceback (most recent call last)") == 1
+    assert written().rstrip().endswith("KeyError: 'lost'")
+
+
+@pytest.mark.parametrize("pyqtgraph_loads", ["before", "after"])
+@pytest.mark.parametrize("run", [in_this_thread, in_another_thread])
+def test_an_error_is_told_once_with_the_hooks_of_pyqtgraph(
+    run: Callable[[Callable[[], None]], None], pyqtgraph_loads: str
+) -> None:
+    """When it is imported, it puts its own hooks around the ones that it finds."""
+    told: list[str] = []
+    if pyqtgraph_loads == "before":
+        ExceptionHandler()
+
+    with recording(lambda message, _details: told.append(message)):
+        if pyqtgraph_loads == "after":
+            ExceptionHandler()
+        run(fail)
+
+    assert len(told) == 1
+    assert written().count("Traceback (most recent call last)") == 1
+
+
+def test_the_same_failure_in_two_threads_is_two_errors(told: Told) -> None:
+    in_this_thread(fail)
+    in_another_thread(fail)
+
+    assert len(told) == 2
+
+
+def test_an_error_that_comes_back_all_the_time_is_told_once(told: Told) -> None:
+    for number in range(1000):
+        in_this_thread(lambda number=number: fail(f"position {number}"))
+    in_this_thread(lambda: 1 / 0)
+
+    [(first, _), (second, _)] = told
+    assert "position 0" in first
+    assert "ZeroDivisionError" in second
+    assert written().count("Traceback (most recent call last)") == 2
+    assert "1000 times" in written()
+
+
+def test_an_error_that_comes_back_later_is_told_again(
+    told: Told, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(logs, "PAUSE", 0)
+
+    in_this_thread(fail)
+    in_this_thread(fail)
+
+    assert len(told) == 2
+
+
+@pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit])
+def test_leaving_the_program_is_not_an_error(
+    stop: type[BaseException], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    passed_on: list[type[BaseException]] = []
+    told: list[str] = []
+
+    def usual_hook(kind: type[BaseException], *_: object) -> None:
+        passed_on.append(kind)
+
+    monkeypatch.setattr(sys, "excepthook", usual_hook)
+
+    def leave() -> None:
+        raise stop
+
+    with recording(lambda message, _details: told.append(message)):
+        in_this_thread(leave)
+
+    assert passed_on == [stop]
+    assert told == []
+    assert "Traceback" not in written()
+
+
+# Whoever downloads the models from another server has a token with another look
+@pytest.mark.parametrize("token", [TOKEN, "a-token-of-my-company"])
+def test_the_token_is_not_written_or_shown(
+    token: str, told: Told, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    if token != TOKEN:
+        monkeypatch.setenv("HF_TOKEN", token)
+
+    logging.getLogger("library").warning("Authorization: Bearer %s", token)
+    in_this_thread(lambda: fail(f"{token} in hf_hub_download"))
+
+    assert token not in written()
+    assert token not in "".join(told[0])
+    assert "Authorization: Bearer " in written()
+    assert "*** in hf_hub_download" in told[0][0]
+
+
+def test_does_not_grow_over_its_limit(told: Told) -> None:
+    logger = logging.getLogger("transcriptor")
+    logger.warning("the first line")
+    logger.warning("界" * 3 * logs.MAX_BYTES)
+    for number in range(500):
+        logger.warning("%d: %s", number, "界" * 9000)
+
+    sizes = {file.name: file.stat().st_size for file in logs_dir().iterdir()}
+    names = [f".{number}" for number in range(1, logs.OLDER_FILES + 1)]
+    assert sorted(sizes) == ["transcriptor.log" + name for name in ["", *names]]
+    assert max(sizes.values()) <= logs.MAX_BYTES
+    assert written().rstrip().endswith("界")
+
+
+def test_a_very_long_message_keeps_its_two_ends(told: Told) -> None:
+    in_this_thread(lambda: fail(f"start {'x' * 100_000} end"))
+
+    assert "KeyError: 'start xxx" in written()
+    assert "xxx end'" in written()
+    assert len(written()) < 50_000
+    assert len(told[0][0]) < 1000
+
+
+def test_a_name_that_is_not_text_does_not_stop_the_log(told: Told) -> None:
+    """Linux lets a file have any bytes for a name, and Python reads them like this."""
+    in_this_thread(lambda: fail("declaraci\udcf3n.mp4"))
+
+    assert "declaraci\\udcf3n.mp4" in written()
+    "".join(told[0]).encode()
+
+
+def test_without_a_console_what_is_printed_goes_to_the_log(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+
+    with recording(tell_nobody):
+        print("Error exporting", "SRT")
+        sys.stderr.write("\r 10%|#   ")
+        sys.stderr.flush()
+        sys.stderr.write("\r100%|####\n")
+
+    assert sys.stdout is None
+    assert "INFO MainThread transcriptor.console: Error exporting SRT" in written()
+    assert "WARNING MainThread transcriptor.console: 100%|####" in written()
+    assert "10%" not in written()
+
+
+def test_with_a_console_the_errors_are_also_there(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with recording(tell_nobody):
+        logging.getLogger("transcriptor").info("a detail")
+        in_this_thread(fail)
+
+    console = capsys.readouterr().err
+    assert console.count("KeyError: 'lost'") == 1
+    assert "a detail" not in console
+
+
+def test_a_folder_where_nobody_can_write_does_not_stop_the_program() -> None:
+    logs_dir().parent.mkdir(parents=True)
+    logs_dir().touch()
+    told: list[str] = []
+
+    with recording(lambda message, _details: told.append(message)):
+        in_this_thread(fail)
+
+    about_the_log, unexpected = told
+    assert str(logs_dir()) in about_the_log
+    assert "KeyError: 'lost'" in unexpected
+
+
+@needs_dev_full
+def test_a_full_disk_does_not_stop_the_program(monkeypatch: pytest.MonkeyPatch) -> None:
+    logs_dir().mkdir(parents=True)
+    (logs_dir() / "transcriptor.log").symlink_to("/dev/full")
+    monkeypatch.setattr(sys, "stdout", None)
+    monkeypatch.setattr(sys, "stderr", None)
+    told: list[str] = []
+
+    with recording(lambda message, _details: told.append(message)):
+        print("a line that does not fit")
+        in_this_thread(fail)
+
+    assert len(told) == 1
+
+
+def test_leaves_everything_as_it_was() -> None:
+    def state() -> list[object]:
+        root = logging.getLogger()
+        return [
+            *(sys.stdout, sys.stderr, sys.excepthook, threading.excepthook),
+            *(root.handlers[:], root.level, logging.raiseExceptions),
+            logging.getLogger("transcriptor").level,
+        ]
+
+    before = state()
+    with recording(tell_nobody):
+        assert state() != before
+
+    assert state() == before
+    (logs_dir() / "transcriptor.log").unlink()  # Windows refuses if it is still open
