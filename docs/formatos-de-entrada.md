@@ -39,5 +39,5 @@ El MP4 guarda al final, salvo que se le pida otra cosa, el índice que dice dón
 - **Conserva el segundo de cada cosa.** Si el audio empieza más tarde que la imagen, o se interrumpe, pone silencio en el hueco. Sin él, los subtítulos se adelantarían. En un Ogg, un salto de más de diez segundos no cuenta como hueco: suele ser otra grabación, pegada detrás con su propio reloj.
 - **Elige una pista.** Con varias usa la que el archivo marca como predeterminada o, si no marca ninguna, la primera. Avisa de cuál ha sido.
 - **Oye todos los micrófonos.** Si una grabación tiene más de dos canales y no dice dónde estaba cada uno, hace la media. FFmpeg supondría una sala de cine y dejaría alguno fuera. De un vídeo de 360 grados usa el canal que oye todo alrededor y, si lo hay, a quien lo narra.
-- **Deja en silencio lo que está dañado** y avisa de cuántos segundos son.
+- **Sigue después de un trozo dañado**, como los ceros que deja una descarga a medias. Pone silencio en su lugar, salvo en un MP3, un AAC suelto y un AVI: no dicen a qué segundo va cada trozo, así que lo que sigue se adelanta. Avisa en un MP3, un MP4, un M4A, un Ogg y un AVI. En los demás no se nota, porque FFmpeg se salta el trozo sin decirlo o, en un WAV, lo da por sonido.
 - **No cambia el volumen** si no se le pide.

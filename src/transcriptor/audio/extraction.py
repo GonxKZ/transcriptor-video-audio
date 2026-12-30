@@ -105,7 +105,7 @@ def extract_audio(
                 reader.check()
                 track = _choose_track(container, warnings)
                 pieces = _place(
-                    _convert(_decode(container, track, warnings)),
+                    _convert(_decode(container, track, reader, warnings)),
                     container.start_time,
                     jumps=bool(container.format.flags & Flags.ts_discont.value),
                 )
@@ -257,30 +257,44 @@ def _choose_track(container: InputContainer, warnings: list[str]) -> AudioStream
 
 
 def _decode(
-    container: InputContainer, track: AudioStream, warnings: list[str]
+    container: InputContainer, track: AudioStream, reader: _Reader, warnings: list[str]
 ) -> Iterator[AudioFrame]:
     """Read the track as far as possible, and pass over what is damaged."""
     failure: FFmpegError | None = None
-    heard = lost = 0.0
-    try:
-        for packet in container.demux(track):
-            try:
-                frames = packet.decode()
-            except FFmpegError as error:
-                failure = error
-                if packet.duration:
-                    lost += float(packet.duration * packet.time_base)
-                continue
-            for frame in frames:
-                heard += frame.samples / frame.sample_rate
-                yield frame
-    except FFmpegError as error:
-        failure = error
+    damaged = False
+    # The seconds that sound, and the bytes that can and cannot be decoded
+    heard, right, wrong = 0.0, 0, 0
+    place = -1
+    while place < reader.tell():
+        place = reader.tell()
+        try:
+            for packet in container.demux(track):
+                try:
+                    frames = packet.decode()
+                except FFmpegError as error:
+                    failure = error
+                    wrong += packet.size
+                    continue
+                right += packet.size
+                for frame in frames:
+                    heard += frame.samples / frame.sample_rate
+                    yield frame
+            break
+        except FFmpegError as error:
+            # It gives up after 64 kB without sense, such as those that a download has
+            # left empty. Asked again it goes on from there, so ask while it advances
+            failure, damaged = error, True
+        except IndexError:
+            # PyAV stumbles at the very end if a track has appeared on the way
+            break
     # In a protected recording, a piece seems to be right now and then
-    if failure and heard <= lost / 10:
+    if failure and right <= wrong / 10:
         raise failure
-    if lost > 1:
-        warnings.append(f"{lost:.0f} seconds of the audio are damaged and stay silent.")
+    # A second or more, by its bytes: a damaged packet does not say how long it lasts
+    if damaged or wrong * heard > right:
+        warnings.append(
+            "Part of the file is damaged, so some of the audio may be missing."
+        )
 
 
 def _convert(frames: Iterable[AudioFrame]) -> Iterator[AudioFrame]:

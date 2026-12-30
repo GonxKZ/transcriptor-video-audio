@@ -2,12 +2,13 @@
 
 import errno
 import io
-import itertools
+import os
 import socket
 import subprocess
 import sys
 import time
 from contextlib import suppress
+from itertools import chain, repeat
 from pathlib import Path
 
 import numpy as np
@@ -239,7 +240,27 @@ def test_a_damaged_part_stays_silent_and_is_told(tmp_path: Path, target: Path) -
 
     assert find(falling_whistle(), read(target)) == pytest.approx(6, abs=0.1)
     [warning] = audio.warnings
-    assert "are damaged" in warning
+    assert "is damaged" in warning
+
+
+@pytest.mark.parametrize(
+    ("name", "codec"), [("talk.ogg", "libopus"), ("talk.mp3", "libmp3lame")]
+)
+def test_what_comes_after_an_unreadable_part_is_not_lost(
+    tmp_path: Path, target: Path, name: str, codec: str
+) -> None:
+    """FFmpeg gives up after 64 kB without sense, and a failed download leaves more."""
+    sounds = [(0, whistle(3, 48000)), (3, falling_whistle(rate=48000))]
+    source = write(tmp_path / name, Track(sounds, codec, 48000))
+    whole = source.read_bytes()
+    hole = len(whole) // 4
+    source.write_bytes(whole[:hole] + bytes(300_000) + whole[hole:])
+
+    audio = extract_audio(source, target)
+
+    assert find(falling_whistle(), read(target)) == pytest.approx(3, abs=0.1)
+    [warning] = audio.warnings
+    assert "is damaged" in warning
 
 
 def test_a_protected_recording_is_told(tmp_path: Path, target: Path) -> None:
@@ -331,11 +352,18 @@ def one_hour(tmp_path_factory: pytest.TempPathFactory) -> Path:
     return path
 
 
-def test_nothing_is_written_if_nobody_wants_it(target: Path) -> None:
-    with pytest.raises(ExtractionCancelled):
-        extract_audio(FOLDER / "whistle.mp4", target, cancelled=lambda: True)
+def test_nothing_is_written_if_nobody_wants_it(tmp_path: Path, target: Path) -> None:
+    """Also before the first sound, when the file looks as if it had none."""
+    late = Track([(8, whistle(rate=48000))], "libopus", 48000)
+    other = Track([(0, whistle(8, 48000))], "libopus", 48000, bit_rate=256000)
+    source = write(tmp_path / "film.webm", late, other)
 
-    assert not target.parent.exists()
+    for before in range(10):
+        answers = chain(repeat(False, before), repeat(True))
+        with pytest.raises(ExtractionCancelled):
+            extract_audio(source, target, cancelled=answers.__next__)
+
+    assert list(target.parent.glob("*")) == []
 
 
 def test_cancelling_an_hour_half_way_is_immediate(one_hour: Path, target: Path) -> None:
@@ -364,12 +392,36 @@ def test_cancelling_also_works_where_there_is_no_sound(
     source = write(tmp_path / "film.ts", Track([(0, whistle())], "aac"))
     nothing = b"\x47\x1f\xff\x10" + b"\xff" * 184
     source.write_bytes(source.read_bytes() + nothing * 40_000)
-    asked = itertools.count()
+    answers = chain(repeat(False, 100), repeat(True))
 
     with pytest.raises(ExtractionCancelled):
-        extract_audio(source, target, cancelled=lambda: next(asked) == 100)
+        extract_audio(source, target, cancelled=answers.__next__)
 
     assert list(target.parent.glob("*")) == []
+
+
+@on_linux
+def test_a_picture_that_starts_later_does_not_break_the_reading(
+    tmp_path: Path, target: Path
+) -> None:
+    """PyAV reads past the end of its list of tracks, so here Linux fills the memory."""
+    source = write(tmp_path / "a.flv", Track([(0, whistle(8, 44100))], "aac", 44100))
+    picture = write(tmp_path / "b.flv", video=2).read_bytes()
+    # The header, which only goes at the beginning, takes 13 bytes
+    source.write_bytes(source.read_bytes() + picture[13:])
+    dirty = {"GLIBC_TUNABLES": "glibc.malloc.tcache_count=0:glibc.malloc.perturb=1"}
+    code = (
+        "import sys, transcriptor.audio.extraction as e; e.extract_audio(*sys.argv[1:])"
+    )
+
+    subprocess.run(
+        [sys.executable, "-c", code, source, target],
+        env=os.environ | dirty,
+        timeout=100,
+        check=True,
+    )
+
+    assert find(whistle(8), read(target)) == pytest.approx(0, abs=0.1)
 
 
 @on_linux

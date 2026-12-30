@@ -214,12 +214,14 @@ def test_a_song_that_has_lost_its_beginning_is_still_read(
     tmp_path: Path, target: Path
 ) -> None:
     """A download that stopped can leave zeros where something is missing."""
-    source = tmp_path / "song.mp3"
-    source.write_bytes(bytes(1_000_000) + (FOLDER / "whistle.mp3").read_bytes())
+    source = write(tmp_path / "song.mp3", Track([(0, whistle(10))], "libmp3lame"))
+    source.write_bytes(bytes(500_000) + source.read_bytes())
 
-    extract_audio(source, target)
+    audio = extract_audio(source, target)
 
-    assert find(whistle(), read(target)) == pytest.approx(0, abs=0.1)
+    assert find(whistle(10), read(target)) == pytest.approx(0, abs=0.1)
+    [warning] = audio.warnings
+    assert "is damaged" in warning
 
 
 on_linux = pytest.mark.skipif(
