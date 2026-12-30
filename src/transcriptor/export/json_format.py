@@ -53,7 +53,7 @@ def _read(content: dict[str, Any], folder: Path) -> Transcript:
         raise TypeError("The source, the language and the model are texts")
     if source and "\0" in source:
         raise ValueError("No file has a null character in its name")
-    if not isinstance(content["segments"], list):
+    if isinstance(content["segments"], str | dict):  # empty, they look like a list
         raise TypeError("The phrases are a list")
     return Transcript.from_segments(
         content["segments"],

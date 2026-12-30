@@ -93,7 +93,9 @@ def test_says_where_the_audio_is_only_if_it_is_in_another_folder(
 
 
 @pytest.mark.parametrize(
-    ("version", "shown"), [(2, "2"), ("1", "'1'"), ("9" * 10**6, "'9999")], ids=str
+    ("version", "shown"),
+    [(2, "2"), ("1", "'1'"), ("9" * 10**6, "'9999")],
+    ids=["the next one", "a text", "a very long text"],
 )
 def test_says_when_a_file_is_from_another_version(
     tmp_path: Path, version: int | str, shown: str
@@ -112,7 +114,21 @@ def test_says_when_a_file_is_from_another_version(
     assert len(message) < 200
 
 
-PHRASE = {"start": 1, "end": 2, "text": "Hola."}
+PHRASE: dict[str, Any] = {"start": 1, "end": 2, "text": "Hola."}
+WRONG_PHRASES: dict[str, Any] = {
+    "phrases that are not a list": {},
+    "phrases that are a text": "",
+    "phrases that are not phrases": ["Hola."],
+    "a time before the start": [PHRASE | {"start": -1}],
+    "a time that is not a number": [PHRASE | {"end": float("nan")}],
+    "no time": [{"text": "Hola."}],
+    "a text that is not one": [PHRASE | {"text": 5}],
+    "a speaker that is not one": [PHRASE | {"speaker": 5}],
+    "words that are not words": [PHRASE | {"words": "Hola."}],
+    "a score that is not one": [
+        PHRASE | {"words": [{"word": "a", "start": 1, "end": 2, "score": "x"}]}
+    ],
+}
 
 
 @pytest.mark.parametrize(
@@ -126,21 +142,8 @@ PHRASE = {"start": 1, "end": 2, "text": "Hola."}
         pytest.param('{"text": "Hola.", "segments": []}', id="from Whisper"),
         pytest.param('{"version": 1}', id="without phrases"),
         *(
-            pytest.param(json.dumps({"version": 1, "segments": segments}), id=name)
-            for name, segments in {
-                "phrases that are not a list": {},
-                "phrases that are not phrases": ["Hola."],
-                "a time before the start": [PHRASE | {"start": -1}],
-                "a time that is not a number": [PHRASE | {"end": float("nan")}],
-                "no time": [{"text": "Hola."}],
-                "a text that is not one": [PHRASE | {"text": 5}],
-                "a speaker that is not one": [PHRASE | {"speaker": 5}],
-                "words that are not words": [PHRASE | {"words": "Hola."}],
-                "a score that is not one": [
-                    PHRASE
-                    | {"words": [{"word": "a", "start": 1, "end": 2, "score": "x"}]}
-                ],
-            }.items()
+            pytest.param(json.dumps({"version": 1, "segments": phrases}), id=name)
+            for name, phrases in WRONG_PHRASES.items()
         ),
         *(
             pytest.param(json.dumps({"version": 1, "segments": [], key: 5}), id=key)
