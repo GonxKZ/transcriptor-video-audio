@@ -43,8 +43,9 @@ def show_error(
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
     buttons.rejected.connect(dialog.reject)
     if details:
+        # Not with the C, which on GNOME belongs to the button that Qt calls &Close
         copy = buttons.addButton(
-            "&Copy details", QDialogButtonBox.ButtonRole.ActionRole
+            "Copy &details", QDialogButtonBox.ButtonRole.ActionRole
         )
         copy.clicked.connect(lambda: QApplication.clipboard().setText(details))
     for button in buttons.buttons():

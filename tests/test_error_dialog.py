@@ -81,6 +81,24 @@ def test_the_details_can_be_copied(qtbot: QtBot) -> None:
     assert still_open == [True]
 
 
+def test_the_shortcut_copies_them_on_gnome_too(qtbot: QtBot) -> None:
+    """Qt writes &Close there, and a letter that two buttons share does nothing."""
+    clipboard = QApplication.clipboard()
+    clipboard.setText("what was there")
+
+    def press_the_shortcut(dialog: QDialog) -> None:
+        buttons(dialog)["Close"].setText("&Close")
+        letter = buttons(dialog)["Copy details"].text().partition("&")[2][0]
+        dialog.activateWindow()
+        assert QTest.qWaitForWindowActive(dialog)
+        QTest.keyClick(dialog, ord(letter.upper()), Qt.KeyboardModifier.AltModifier)
+        # The button goes down and up before it does anything
+        qtbot.waitUntil(lambda: clipboard.text() == TRACE)
+
+    with_the_dialog(press_the_shortcut)
+    show_error(None, "Transcriptor", "Something failed.", TRACE)
+
+
 def test_without_details_there_is_nothing_to_copy(qtbot: QtBot) -> None:
     seen: list[str] = []
     with_the_dialog(lambda dialog: seen.extend(buttons(dialog)))

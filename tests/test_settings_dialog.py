@@ -220,8 +220,8 @@ def test_every_control_has_its_label(dialog: SettingsDialog) -> None:
         assert control.accessibleName() == (before + after).removesuffix(":")
         letters.append(after[0].lower())
 
-    # Alt and its letter go to each one
-    assert len(set(letters)) == len(CHOSEN)
+    # Alt and its letter go to each one. On GNOME, Qt writes &OK and &Cancel too
+    assert len({*letters, "o", "c"}) == len(CHOSEN) + 2
 
 
 def test_the_guide_calls_each_setting_as_the_dialog(dialog: SettingsDialog) -> None:
