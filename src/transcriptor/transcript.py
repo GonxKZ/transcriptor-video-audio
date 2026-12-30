@@ -22,6 +22,8 @@ class Word:
 
     def __post_init__(self) -> None:
         _check_times(self.text, self.start, self.end)
+        if self.score is not None and not _is_number(self.score):
+            raise ValueError(f"Not a score: {self.score!r}")
 
 
 @dataclass(frozen=True)
@@ -102,14 +104,11 @@ def _read_segment(segment: Mapping[str, Any]) -> Segment:
 
 
 def _read_word(word: Mapping[str, Any]) -> Word:
-    score = word.get("score")
-    if score is not None and not _is_number(score):
-        raise ValueError(f"Not a score: {score!r}")
     return Word(
         _text(word["word"]),
         word["start"],
         word["end"],
-        score,
+        word.get("score"),
         _name(word.get("speaker")),
     )
 

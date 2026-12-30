@@ -81,6 +81,11 @@ def test_refuses_what_is_not_a_text_nor_a_score(wrong: dict[str, Any]) -> None:
         Transcript.from_segments([PHRASE | wrong])
 
 
+def test_no_word_has_a_score_that_could_not_be_read_again() -> None:
+    with pytest.raises(ValueError, match="^Not a score: nan"):
+        Word("horno", 1.0, 2.0, score=float("nan"))
+
+
 def test_refuses_what_ends_before_it_starts_but_not_what_takes_no_time() -> None:
     with pytest.raises(ValueError, match='"Claro." ends at 7.1 s, before it starts'):
         Segment(8.0, 7.1, "Claro.")
