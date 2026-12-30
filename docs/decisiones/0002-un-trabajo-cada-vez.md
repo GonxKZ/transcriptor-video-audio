@@ -41,4 +41,4 @@ Arreglar los hilos de uno en uno no dejaba en ningún momento un programa que fu
 
 - **El primer archivo tarda más en empezar**, porque hay que arrancar otro Python e importar las bibliotecas.
 - **Lo que viaja entre procesos tiene que poder copiarse.** Las pruebas no pueden sustituir una función dentro del proceso hijo. Le dan un motor falso, que obedece a lo que dice el archivo que se le pasa.
-- **Al seguir un trabajo a medias puede cambiar alguna palabra.** Whisper escribe cada frase teniendo en cuenta las anteriores, y al continuar no las tiene.
+- **Al seguir un trabajo a medias, el resto puede salir con otras palabras.** Whisper escribe cada frase teniendo en cuenta las anteriores, y al continuar no las tiene.
