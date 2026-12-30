@@ -37,6 +37,7 @@ jobs:
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check .
+      - run: uv run deptry src
       - run: uv run pyright
 
   test:
@@ -96,12 +97,10 @@ jobs:
           version: ${{ env.UV_VERSION }}
           python-version: "3.13"
       - run: uv build
-      # The wheel cannot carry the [tool.uv.sources] of the project. Without the last
-      # option, Linux gets the torch for CUDA
       - name: Install the wheel in an empty environment
         run: |
           uv venv "$RUNNER_TEMP/empty"
-          uv pip install --python "$RUNNER_TEMP/empty" dist/*.whl --torch-backend cpu
+          uv pip install --python "$RUNNER_TEMP/empty" dist/*.whl
       # On Windows, the command is a window program: it prints nothing, and only
       # another program can wait for it and see how it ends
       - name: Start it from another folder

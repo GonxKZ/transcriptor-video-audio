@@ -26,19 +26,22 @@ dependencies = [
     "ctranslate2>=4.5,<5",
     "faster-whisper>=1.2.1,<2",
     "ffmpeg-python==0.2.0",
+    # whisperx 3.8.6 does not accept 1.0, and both share uv.lock
+    "huggingface-hub>=0.36,<1",
     "numpy>=2",
-    # whisperx 3.8.6 does not say so, but its main branch already excludes 4.2
-    "pyannote.audio>=4.0,<4.2",
     "pyqtgraph>=0.13",
     "PySide6-Addons>=6.8,<7",
     "PySide6-Essentials>=6.8,<7",
-    "silero-vad>=6,<7",
     "soundfile>=0.13",
-    # The only torch that whisperx 3.8 accepts
-    "torch==2.8.*",
-    "torchaudio==2.8.*",
-    "whisperx>=3.8.6,<3.9",
 ]
+
+[project.optional-dependencies]
+# The time of each word, with WhisperX. It only accepts this torch
+align = ["torch==2.8.*", "torchaudio==2.8.*", "whisperx>=3.8.6,<3.9"]
+# Who is speaking. whisperx 3.8.6 does not say so, but its main branch excludes 4.2
+speakers = ["pyannote.audio>=4.0,<4.2", "torch==2.8.*", "torchaudio==2.8.*"]
+# What CTranslate2 needs to use an NVIDIA card. cuBLAS 12.9.3 has no Windows wheel
+cuda = ["nvidia-cublas-cu12>=12,<12.9.3", "nvidia-cudnn-cu12>=9,<10"]
 
 [project.gui-scripts]
 # Not transcriptor.main: the child processes import this module, and that one loads Qt
@@ -85,9 +88,16 @@ name = "pytorch-cpu"
 url = "https://download.pytorch.org/whl/cpu"
 explicit = true
 
+[tool.deptry]
+# Not in the normal installation, so deptry cannot find out how its module is called
+package_module_name_map = { "pyannote.audio" = "pyannote" }
+
 [tool.deptry.per_rule_ignores]
-# Listed only to keep faster-whisper away from the versions that break it
-DEP002 = ["av", "ctranslate2"]
+# Used by audio/vad.py, a module that nothing imports
+DEP001 = ["silero_vad"]
+# The first one is listed only to keep faster-whisper away from the version that breaks
+# it. CTranslate2 is who loads the others
+DEP002 = ["av", "nvidia-cublas-cu12", "nvidia-cudnn-cu12"]
 # Used by transcription/onnx_backend.py, a module that nothing imports
 DEP003 = ["onnxruntime"]
 

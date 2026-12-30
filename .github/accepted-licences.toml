@@ -53,6 +53,19 @@ The application uses Qt under the LGPL, as libraries apart that anybody can repl
 modules, such as the virtual keyboard, are only under the GPL. The application does not
 use them, and an executable has to leave them out."""
 
+[[exceptions]]
+packages = ["nvidia-cublas-cu12", "nvidia-cudnn-cu12"]
+declares = ["LicenseRef-NVIDIA-Proprietary"]
+reason = """
+NVIDIA's own licence. They are only in the optional extra "cuda", for whoever wants to use
+a card, and each person downloads them from PyPI. The application does not distribute
+them, and an executable has to leave them out."""
+
+[[exceptions]]
+packages = ["nvidia-cuda-nvrtc-cu12"]
+declares = ["Other/Proprietary License"]
+reason = "Those two need it. It has the same licence, and its metadata calls it otherwise."
+
 # From here on, the declared licence is an accepted one, but the wheel carries libraries
 # of others under a different one and its metadata does not say so
 
@@ -68,6 +81,13 @@ packages = ["soundfile"]
 declares = ["BSD License"]
 reason = """
 It carries libsndfile, which is under the LGPL: a library apart that anybody can replace."""
+
+[[exceptions]]
+packages = ["scipy"]
+declares = ["BSD License"]
+reason = """
+It carries libquadmath, which is under the LGPL: a library apart that anybody can replace.
+It only comes with the extras "align" and "speakers"."""
 
 [[exceptions]]
 packages = ["setuptools"]

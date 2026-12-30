@@ -5,36 +5,48 @@ import os
 import subprocess
 import sys
 from importlib.metadata import files
+from importlib.util import find_spec
 from typing import Any
+
+import pytest
 
 SWITCHES = [
     "HF_HUB_DISABLE_TELEMETRY",
     "ORT_DISABLE_TELEMETRY",
     "PYANNOTE_METRICS_ENABLED",
 ]
+# huggingface_hub also obeys these, and with one of them it would not matter whether the
+# application sets its own
+OTHER_SWITCHES = ["DISABLE_TELEMETRY", "DO_NOT_TRACK"]
 READ_THE_SWITCHES = f"""
 import json, os
 import transcriptor
 print(json.dumps([os.environ.get(name) for name in {SWITCHES}]))
 """
-# The window and the engine, and then the libraries. onnxruntime has nobody to ask
+# The window, the process of the engine and what it loads. onnxruntime has nobody to ask
 ASK_THE_LIBRARIES = """
 import json, os
 import transcriptor.main
-import transcriptor.transcription.faster_whisper
+import transcriptor.transcription.worker
+import faster_whisper, onnxruntime
 from huggingface_hub import constants
-from pyannote.audio.telemetry.metrics import is_metrics_enabled
 print(json.dumps({
     "huggingface_hub reports": not constants.HF_HUB_DISABLE_TELEMETRY,
     "ORT_DISABLE_TELEMETRY": os.environ.get("ORT_DISABLE_TELEMETRY"),
-    "pyannote.audio reports": is_metrics_enabled(),
 }))
+"""
+ASK_PYANNOTE = """
+import json
+import transcriptor
+from pyannote.audio.telemetry.metrics import is_metrics_enabled
+print(json.dumps(is_metrics_enabled()))
 """
 
 
 def run_clean(code: str, chosen: dict[str, str]) -> Any:
     """Run the code in a new process where the user has only set these switches."""
-    others = {name: os.environ[name] for name in os.environ if name not in SWITCHES}
+    left_out = {*SWITCHES, *OTHER_SWITCHES}
+    others = {name: os.environ[name] for name in os.environ if name not in left_out}
     run = subprocess.run(
         [sys.executable, "-c", code],
         env=others | chosen,
@@ -50,8 +62,13 @@ def test_the_window_and_the_engine_load_with_the_reports_off() -> None:
     assert run_clean(ASK_THE_LIBRARIES, chosen={}) == {
         "huggingface_hub reports": False,
         "ORT_DISABLE_TELEMETRY": "1",
-        "pyannote.audio reports": False,
     }
+
+
+@pytest.mark.skipif(not find_spec("pyannote"), reason='needs the extra "speakers"')
+def test_pyannote_loads_with_its_reports_off() -> None:
+    """The Security workflow installs it, and fails if this has not run."""
+    assert run_clean(ASK_PYANNOTE, chosen={}) is False
 
 
 def test_what_the_user_has_chosen_stays() -> None:
