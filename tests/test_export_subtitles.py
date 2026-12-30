@@ -114,7 +114,7 @@ def test_does_not_lose_a_millisecond(format: str, start: int, length: int) -> No
     assert (subtitle.start, subtitle.end) == (start, end)
 
 
-# The ten texts that broke the subtitles of the old editor
+# Ten difficult texts. Several of them broke the subtitles of the old editor
 HARD_TEXTS: dict[str, list[str]] = {
     " Hola, «qué tal»": ["Hola, «qué tal»"],
     'Dijo: "no"': ['Dijo: "no"'],

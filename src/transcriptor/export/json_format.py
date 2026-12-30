@@ -1,8 +1,8 @@
 """The JSON format, which keeps everything and can be opened again."""
 
 import json
+import reprlib
 from pathlib import Path
-from reprlib import repr as shorten
 from typing import Any
 
 from transcriptor.export.files import ExportError
@@ -34,8 +34,8 @@ def load_json(path: str | Path) -> Transcript:
         version = content["version"]
         if version != VERSION:
             raise ExportError(
-                f"{path.name} is in version {shorten(version)} of the format, and this "
-                f"Transcriptor can only read version {VERSION}"
+                f"{path.name} is in version {reprlib.repr(version)} of the format, and "
+                f"this Transcriptor can only read version {VERSION}"
             )
         return _read(content, path.absolute().parent)
     except OSError as error:
