@@ -17,6 +17,10 @@ LONGEST = 7000  # that a subtitle can stay on the screen
 BRIEF = 1000  # for what comes too late, and for what goes before a cut
 PAUSE = 1500  # of silence that are worth an empty screen
 
+# What stays whole where nothing separates the words: a number, or a word in Latin
+# letters. The last three marks of the numbers are as wide as a Chinese letter
+UNIT = re.compile(r"[A-Za-zÀ-ɏ\d]+(?:[.,:．，：]\d+)*|.")
+
 
 @dataclass
 class Cue:
@@ -126,13 +130,15 @@ def _split(token: str) -> list[str]:
     """Separate the letters of what is wider than a line, each one with its accents."""
     if _width(token) <= WIDTH:
         return [token]
-    parts = [token[0]]
-    for letter in token[1:]:
-        joined = parts[-1] + letter
-        if unicodedata.category(letter)[0] == "M" and _width(joined) <= WIDTH:
-            parts[-1] = joined
+    parts: list[str] = []
+    for unit in UNIT.findall(token):
+        is_accent = unicodedata.category(unit[0])[0] == "M"
+        if is_accent and parts and _width(parts[-1] + unit) <= WIDTH:
+            parts[-1] += unit
+        elif _width(unit) <= WIDTH:
+            parts.append(unit)
         else:
-            parts.append(letter)
+            parts += unit  # letter by letter
     return parts
 
 

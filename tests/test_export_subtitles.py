@@ -439,12 +439,38 @@ def test_an_accent_is_never_cut_from_its_letter(format: str) -> None:
 
 
 @both_formats
-def test_a_letter_with_more_accents_than_fit_in_a_line_is_cut(format: str) -> None:
-    subtitles = play(format, Segment(0, 1, "e" + "\u0301" * 100))
+@pytest.mark.parametrize("letter", ["e", ""], ids=["a letter", "no letter"])
+def test_more_accents_than_fit_in_a_line_are_cut(format: str, letter: str) -> None:
+    text = letter + "\u0301" * 100
+
+    subtitles = play(format, Segment(0, 1, text))
 
     lines = [line for s in subtitles for line in s.shown.split("\n")]
-    assert "".join(lines) == "e" + "\u0301" * 100
+    assert "".join(lines) == text
     assert max(map(len, lines)) == 42
+
+
+@both_formats
+@pytest.mark.parametrize(
+    "whole", ["3.5", "10:30", "1,299", "12990", "３．５", "Müller"]
+)
+def test_a_number_and_a_latin_word_are_never_cut(format: str, whole: str) -> None:
+    # The bread of this shop is so popular that people queue from early in the morning
+    sentence = "この店のパンは毎朝早くから長い列ができるほど人気です"
+
+    for place in range(len(sentence) + 1):
+        text = sentence[:place] + whole + sentence[place:]
+        [subtitle] = play(format, Segment(0, 5, text))
+        assert any(whole in line for line in subtitle.shown.split("\n"))
+
+
+@both_formats
+def test_a_number_that_does_not_fit_in_a_line_is_cut(format: str) -> None:
+    subtitles = play(format, Segment(0, 1, "7" * 100))
+
+    lines = [line for s in subtitles for line in s.shown.split("\n")]
+    assert "".join(lines) == "7" * 100
+    assert max(map(len, lines)) <= 42
 
 
 seconds = st.floats(0, 3600)
