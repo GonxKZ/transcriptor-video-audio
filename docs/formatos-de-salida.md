@@ -85,11 +85,14 @@ La frase que se pasa se corta en dos, y cada parte otra vez si hace falta. Se co
 
 La primera parte sale cuando empieza la frase y la última se va cuando la frase acaba. Por dentro, cada parte sale cuando suena su primera palabra y se va cuando acaba la última. Si la frase no trae los tiempos de sus palabras, el suyo se reparte entre las letras.
 
+Si corriges el texto, las palabras que no cambian siguen saliendo cuando suenan. Lo que escribes en lugar de una sale cuando sonaba ella, y lo que añades, entre la de antes y la de después. Si reescribes un trozo entero, sus palabras se reparten el tiempo de las que había.
+
 - En SRT, el nombre cuenta en los 42 caracteres. Si ocupa más de una línea, se recorta.
 - Las letras chinas, japonesas y coreanas son el doble de anchas, así que cuentan por dos.
-- Si dos personas hablan a la vez, el segundo subtítulo quita al primero. Nunca hay dos en la pantalla.
+- En los idiomas que no separan las palabras, como el chino o el japonés, los números y las palabras en letras latinas no se parten.
+- Si dos personas hablan a la vez, el segundo subtítulo quita al primero. Nunca hay dos en la pantalla. Si empiezan en el mismo momento, el segundo espera a que se vaya el primero. Si para entonces ya ha pasado su tiempo, sale lo que iba a durar, y un segundo como mucho.
 - Una frase que dura más de siete segundos y no tiene por dónde cortarse se va a los siete. Si su voz se oye más tarde, sale entonces.
-- Un subtítulo que no dura nada se queda un segundo, o menos si antes empieza el siguiente. Lo mismo hace cada parte de una frase cortada que dure menos de un segundo.
+- Un subtítulo que no dura nada se queda un segundo, o menos si antes empieza el siguiente. Lo mismo hace cada parte de una frase cortada que dure menos de un segundo, salvo la última, que se va cuando acaba la frase.
 
 ## JSON
 
@@ -144,6 +147,8 @@ start	end	text
 ```
 
 Tiene una fila por frase, con sus tiempos en milisegundos. Las columnas y las unidades son las de [la herramienta original de Whisper](https://github.com/openai/whisper/blob/86098128c0b4f24f0e2aa2994de830614b474227/whisper/utils.py#L265-L284), que tampoco escribe quién habla. Las comillas forman parte del texto y no encierran nada: en Python se lee con `csv.reader(archivo, delimiter="\t", quoting=csv.QUOTE_NONE)`.
+
+Para abrirlo en una hoja de cálculo, deja vacío el delimitador de texto, que en LibreOffice se llama «Delimitador de cadena», y elige «Texto» como tipo de la tercera columna. Si no, cuando unas comillas se abren en una frase y se cierran al final de otra, todas las que hay entre las dos acaban en la misma celda, y una frase como «3/4» se convierte en una fecha. Está comprobado en LibreOffice Calc 26.2.7. En Excel no se ha probado.
 
 ## TXT
 
