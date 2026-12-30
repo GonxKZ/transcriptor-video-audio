@@ -1,7 +1,8 @@
 """The panel on the left, where the files are added."""
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton, QWidget
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import QFileDialog, QLabel, QPushButton, QSizePolicy, QWidget
 
 from ..audio.extraction import MEDIA_EXTENSIONS
 from .fluent_design import panel_layout
@@ -18,11 +19,17 @@ class ProjectArea(QWidget):
         super().__init__()
         layout = panel_layout(self, "Project Files")
 
-        self.file_list = QLabel("No files added yet")
+        self._name = "No files added yet"
+        self.file_list = QLabel(self._name)
         self.file_list.setObjectName("file-list")
         self.file_list.setAlignment(Qt.AlignmentFlag.AlignCenter)
         # The name of a file can look like HTML
         self.file_list.setTextFormat(Qt.TextFormat.PlainText)
+        # There is always room for that text. A longer name does not widen the panel
+        self.file_list.setMinimumWidth(self.file_list.sizeHint().width())
+        self.file_list.setSizePolicy(
+            QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred
+        )
         layout.addWidget(self.file_list)
 
         self.add_file_btn = QPushButton("Add Audio/Video File")
@@ -41,8 +48,16 @@ class ProjectArea(QWidget):
             self.file_added.emit(file_path)
 
     def show_file(self, name: str) -> None:
-        """Say which file is open. A long name would widen the panel."""
-        metrics = self.file_list.fontMetrics()
-        self.file_list.setText(
-            metrics.elidedText(name, Qt.TextElideMode.ElideMiddle, 130)
-        )
+        """Say which file is open."""
+        self._name = name
+        self._fit_name()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        super().resizeEvent(event)
+        self._fit_name()
+
+    def _fit_name(self) -> None:
+        """Cut the middle of the name if there is no room for all of it."""
+        metrics, mode = self.file_list.fontMetrics(), Qt.TextElideMode.ElideMiddle
+        room = self.file_list.contentsRect().width()
+        self.file_list.setText(metrics.elidedText(self._name, mode, room))

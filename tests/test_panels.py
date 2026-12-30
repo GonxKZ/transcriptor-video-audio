@@ -148,11 +148,19 @@ def test_the_button_adds_the_file_that_the_user_chooses(
     assert all(f"*{extension}" in offered[0] for extension in MEDIA_EXTENSIONS)
 
 
-def test_a_long_name_does_not_widen_the_panel(area: ProjectArea) -> None:
-    width = area.minimumSizeHint().width()
+def test_a_name_is_only_cut_where_there_is_no_room_for_it(area: ProjectArea) -> None:
+    least = area.minimumSizeHint().width()
+    area.resize(least, 400)
+    area.show()
+    assert area.file_list.text() == "No files added yet"
 
-    area.show_file("a recording with a very long name, from the third of May.mp4")
+    name = "a recording with a very long name, from the third of May.mp4"
+    area.show_file(name)
+    assert area.minimumSizeHint().width() == least
+    assert "…" in area.file_list.text()
+    assert area.file_list.text().endswith("mp4")
 
-    assert area.minimumSizeHint().width() == width
-    assert area.file_list.text().startswith("a rec")
-    assert area.file_list.text().endswith(".mp4")
+    area.resize(1000, 400)
+    assert area.file_list.text() == name
+    area.resize(least, 400)
+    assert "…" in area.file_list.text()
