@@ -16,7 +16,7 @@ Una aplicación de escritorio para convertir en texto vídeos y audios sin que s
 - Un archivo que ya está hecho se abre al momento, sin volver a transcribirlo.
 - Si algo falla, la barra de estado dice qué ha pasado, y el archivo siguiente continúa.
 
-Cada punto tiene su prueba en `tests/`. En cada cambio se pasan en Ubuntu 24.04, con Python 3.12 y 3.13, y en Windows Server 2025, con Python 3.13. En los dos sistemas se transcriben además dos grabaciones con el modelo más pequeño.
+Las pruebas se pasan en cada cambio en Ubuntu 24.04, con Python 3.12 y 3.13, y en Windows Server 2025, con Python 3.13. En los dos sistemas se transcriben además dos grabaciones con el modelo más pequeño.
 
 [Cómo funciona por dentro](docs/arquitectura.md) explica qué hace cada parte y qué se guarda.
 
