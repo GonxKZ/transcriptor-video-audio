@@ -66,8 +66,8 @@ def _read(content: dict[str, Any], folder: Path) -> Transcript:
 def _seen_from(path: Path, source: Path | None) -> str | None:
     """Say where the audio is. Next to the file, its name is enough: both can move.
 
-    It does not look for it. The source may come from the file of someone else, and
-    Windows says who the user is to any server that is in a path.
+    It does not look for it. The path may come from the file of someone else, and
+    Windows tries to sign in to any server that a path names.
     """
     if source is None:
         return None
