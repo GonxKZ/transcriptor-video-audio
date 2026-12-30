@@ -5,6 +5,7 @@ Design principles.
 """
 
 from PySide6.QtGui import QColor, QFont
+from PySide6.QtWidgets import QLabel, QVBoxLayout, QWidget
 
 
 class FluentDesignSystem:
@@ -93,15 +94,6 @@ class FluentDesignSystem:
     # Border radius
     BORDER_RADIUS = {"sm": 4, "md": 8, "lg": 12, "xl": 16, "circle": 999}
 
-    # Elevation (shadows)
-    ELEVATION = {
-        "level0": "0px 0px 0px rgba(0, 0, 0, 0)",
-        "level1": "0px 2px 4px rgba(0, 0, 0, 0.1)",
-        "level2": "0px 4px 8px rgba(0, 0, 0, 0.15)",
-        "level3": "0px 8px 16px rgba(0, 0, 0, 0.2)",
-        "level4": "0px 12px 24px rgba(0, 0, 0, 0.25)",
-    }
-
     @classmethod
     def get_theme_colors(cls, theme: str = "light"):
         """
@@ -153,3 +145,15 @@ class FluentDesignSystem:
             Border radius value in pixels
         """
         return cls.BORDER_RADIUS.get(size, cls.BORDER_RADIUS["md"])
+
+
+def panel_layout(panel: QWidget, title: str) -> QVBoxLayout:
+    """Give a panel of the window its margins and its title."""
+    layout = QVBoxLayout(panel)
+    margin = FluentDesignSystem.get_spacing("lg")
+    layout.setContentsMargins(margin, margin, margin, margin)
+    layout.setSpacing(FluentDesignSystem.get_spacing("md"))
+    label = QLabel(title)
+    label.setObjectName("panel-title")
+    layout.addWidget(label)
+    return layout
