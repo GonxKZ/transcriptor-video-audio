@@ -1,84 +1,140 @@
-# type: ignore
-"""
-Settings dialog for configuring transcription parameters.
-"""
+"""The dialog where the user changes the settings."""
 
+from dataclasses import replace
+
+from PySide6.QtCore import QLocale
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
     QDialogButtonBox,
     QFormLayout,
-    QLineEdit,
-    QVBoxLayout,
     QWidget,
 )
 
+from ..utils.config import AppSettings, choices
+
+# What is shown and in which order, with the letter that goes to each control and what
+# it is for. A list that depends on another goes after it
+CONTROLS = {
+    "model_size": (
+        "&Model:",
+        "A larger model makes fewer mistakes, but it is slower and it takes longer to "
+        "download the first time.",
+    ),
+    "language": (
+        "&Language:",
+        "The one that is spoken in the recording. Choose it if Transcriptor takes it "
+        "for another.",
+    ),
+    "backend": (
+        "&Device:",
+        "What does the calculations. An NVIDIA graphics card is usually faster than "
+        "the processor.",
+    ),
+    "compute_type": (
+        "&Precision:",
+        "How the numbers of the model are kept. The ones with int8 need less memory.",
+    ),
+    "beam_size": (
+        "&Beam size:",
+        "How many ways of writing each sentence are compared before choosing one. "
+        "With more, it is slower.",
+    ),
+    "theme": ("&Theme:", "The colors of the window."),
+    "normalize_loudness": (
+        "&Even out the volume of the recording",
+        "It can help the smallest models with a very quiet recording. Preparing the "
+        "audio takes much longer.",
+    ),
+    "show_guided_tours": (
+        "Show the &guided tour when Transcriptor opens",
+        "It goes through the parts of the window and says what they are for.",
+    ),
+}
+# The values that are not shown just as they are kept in the file
+NAMES: dict[tuple[str, str | int | None], str] = {
+    ("model_size", "auto"): "Automatic",
+    ("language", None): "Detect automatically",
+    ("backend", "auto"): "Automatic",
+    ("backend", "cuda"): "Graphics card (CUDA)",
+    ("backend", "cpu"): "Processor",
+    ("compute_type", "auto"): "Automatic",
+    ("theme", "auto"): "Same as the system",
+    ("theme", "light"): "Light",
+    ("theme", "dark"): "Dark",
+}
+
 
 class SettingsDialog(QDialog):
-    """Settings dialog to configure the transcription pipeline."""
+    """Shows the settings and lets the user choose others.
 
-    def __init__(self, current_settings: dict, parent: QWidget = None):
+    The ones it is given never change: `get_settings` returns another object.
+    """
+
+    def __init__(self, settings: AppSettings, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("Settings")
+        self._settings = settings
+        self.lists: dict[str, QComboBox] = {}
+        self.boxes: dict[str, QCheckBox] = {}
 
-        self.settings = current_settings
+        form = QFormLayout(self)
+        for name, (label, explanation) in CONTROLS.items():
+            value = getattr(settings, name)
+            if isinstance(value, bool):
+                control = self.boxes[name] = QCheckBox(label)
+                control.setChecked(value)
+                form.addRow(control)
+            else:
+                control = QComboBox()
+                self._fill(control, name, value)
+                self.lists[name] = control
+                form.addRow(label, control)
+            control.setAccessibleName(label.replace("&", "").removesuffix(":"))
+            control.setAccessibleDescription(explanation)
+            control.setToolTip(explanation)
+            control.setWhatsThis(explanation)  # Shift+F1 shows it without the mouse
+        self._follow("language", "model_size")
+        self._follow("compute_type", "backend")
 
-        # Create widgets
-        self.model_size_combo = QComboBox()
-        self.model_size_combo.addItems(["tiny", "base", "small", "medium", "large-v3"])
+        standard = QDialogButtonBox.StandardButton
+        buttons = QDialogButtonBox(standard.Ok | standard.Cancel)
+        for button in buttons.buttons():
+            button.setAccessibleName(button.text().replace("&", ""))
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        form.addRow(buttons)
 
-        self.compute_type_combo = QComboBox()
-        self.compute_type_combo.addItems(["float16", "int8", "float32"])
+    def get_settings(self) -> AppSettings:
+        """Return the settings with what the dialog shows now."""
+        lists = {name: control.currentData() for name, control in self.lists.items()}
+        boxes = {name: control.isChecked() for name, control in self.boxes.items()}
+        return replace(self._settings, **lists, **boxes)
 
-        self.language_combo = QLineEdit(self.settings.get("language", "en"))
-
-        self.diarization_checkbox = QCheckBox("Enable Speaker Diarization")
-
-        self.hf_token_input = QLineEdit(self.settings.get("hf_token", ""))
-        self.hf_token_input.setEchoMode(QLineEdit.EchoMode.Password)
-
-        # Layout
-        layout = QVBoxLayout(self)
-        form_layout = QFormLayout()
-
-        form_layout.addRow("Model Size:", self.model_size_combo)
-        form_layout.addRow("Compute Type:", self.compute_type_combo)
-        form_layout.addRow("Language (e.g., 'en', 'es'):", self.language_combo)
-        form_layout.addRow(self.diarization_checkbox)
-        form_layout.addRow("Hugging Face Token:", self.hf_token_input)
-
-        layout.addLayout(form_layout)
-
-        # Buttons
-        self.button_box = QDialogButtonBox(
-            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+    def _follow(self, name: str, other: str) -> None:
+        """Offer other values in a list when the user changes the one it depends on."""
+        control = self.lists[name]
+        self.lists[other].currentIndexChanged.connect(
+            lambda: self._fill(control, name, control.currentData())
         )
-        self.button_box.accepted.connect(self.accept)
-        self.button_box.rejected.connect(self.reject)
-        layout.addWidget(self.button_box)
 
-        self.load_settings()
+    def _fill(self, control: QComboBox, name: str, chosen: str | int | None) -> None:
+        """Offer what goes with the rest, and keep what was chosen if it still does."""
+        values = choices(self.get_settings())[name]
+        items = [(_text(name, value), value) for value in values]
+        if name == "language":
+            items[1:] = sorted(items[1:])
+        control.clear()
+        for text, value in items:
+            control.addItem(text, value)
+        # The first one leaves it to the program
+        control.setCurrentIndex(max(0, control.findData(chosen)))
 
-    def load_settings(self):
-        """Load current settings into the dialog widgets."""
-        self.model_size_combo.setCurrentText(
-            self.settings.get("model_size", "large-v3")
-        )
-        self.compute_type_combo.setCurrentText(
-            self.settings.get("compute_type", "float16")
-        )
-        self.diarization_checkbox.setChecked(self.settings.get("diarization", True))
 
-    def accept(self):
-        """Save settings and close dialog."""
-        self.settings["model_size"] = self.model_size_combo.currentText()
-        self.settings["compute_type"] = self.compute_type_combo.currentText()
-        self.settings["language"] = self.language_combo.text()
-        self.settings["diarization"] = self.diarization_checkbox.isChecked()
-        self.settings["hf_token"] = self.hf_token_input.text()
-        super().accept()
-
-    def get_settings(self) -> dict:
-        """Return the updated settings."""
-        return self.settings
+def _text(name: str, value: str | int | None) -> str:
+    if name == "language" and value:
+        # Whisper calls Javanese by a code that nobody else uses any more
+        code = str(value).replace("jw", "jv")
+        return QLocale.languageToString(QLocale.codeToLanguage(code))
+    return NAMES.get((name, value), str(value))
