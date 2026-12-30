@@ -114,6 +114,9 @@ strict = true
 addopts = ["-m", "not model"]
 markers = ["model: downloads a real model, so it needs the network"]
 qt_api = "pyside6"
+# A test that waits for ever says where each thread is, before the CI cuts it
+faulthandler_timeout = 600
+faulthandler_exit_on_timeout = true
 
 [tool.ruff]
 line-length = 88
