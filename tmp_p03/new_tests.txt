@@ -2,6 +2,8 @@
 
 import struct
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
@@ -72,6 +74,25 @@ def test_notes_are_not_taken_for_a_picture(tmp_path: Path, target: Path) -> None
 def test_a_device_is_not_read(target: Path) -> None:
     with pytest.raises(ExtractionError, match="is not a file"):
         extract_audio("/dev/zero", target)
+
+
+def test_two_files_with_the_same_target_do_not_mix(
+    tmp_path: Path, target: Path
+) -> None:
+    sounds = {"high": whistle(30), "low": falling_whistle(30)}
+    both = threading.Barrier(2)
+
+    def extract(name: str) -> None:
+        source = write_wav(tmp_path / f"{name}.wav", sounds[name][:, None])
+        both.wait()
+        extract_audio(source, target)
+
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(extract, sounds))
+
+    # The last one stays, but whole
+    assert any(np.allclose(read(target), sound, atol=0.001) for sound in sounds.values())
+    assert [file.name for file in target.parent.iterdir()] == ["audio.wav"]
 
 
 def test_one_wrong_time_does_not_move_what_follows(

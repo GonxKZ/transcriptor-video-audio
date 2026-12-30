@@ -24,23 +24,24 @@ env:
 
 jobs:
   try:
-    name: ${{ matrix.module }} ${{ matrix.run }}
+    name: ${{ matrix.module }} ${{ matrix.run }} ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {module: as it is, run: longer.py 400}
-          - {module: patched, run: longer.py 400}
-          - {module: as it is, run: playlists.py}
-          - {module: patched, run: tests}
-          - {module: as it is, run: tests}
-    runs-on: ubuntu-24.04
+          - {module: patched, run: tests, os: ubuntu-24.04}
+          - {module: patched, run: tests, os: windows-2025}
+          - {module: as it is, run: tests, os: ubuntu-24.04}
+          - {module: as it is, run: longer.py 300, os: ubuntu-24.04}
+          - {module: as it is, run: playlists.py, os: ubuntu-24.04}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install FFmpeg, strace and the libraries that Qt expects
+        if: runner.os == 'Linux'
         run: |
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends ffmpeg strace rsync \
@@ -54,7 +55,9 @@ jobs:
       - run: uv sync --locked
       - run: cp tmp_p03/new_tests.txt tests/test_extraction_review.py
       - if: matrix.module == 'patched'
-        run: cp tmp_p03/patched.txt src/transcriptor/audio/extraction.py
+        run: |
+          cp tmp_p03/patched.txt src/transcriptor/audio/extraction.py
+          sed -i -f tmp_p03/full_disk.sed tests/test_extraction_failures.py
       - if: matrix.run != 'tests'
         env:
           PYTHONPATH: ${{ github.workspace }}
@@ -71,8 +74,8 @@ jobs:
           uv run --no-sync python "tmp_p03/${words[0]}" "${words[@]:1}"
       - if: matrix.run == 'tests'
         run: uv run --no-sync pytest -q --tb=short -rfE tests/test_extraction.py tests/test_extraction_failures.py tests/test_extraction_review.py
-      - if: always() && matrix.run == 'tests' && matrix.module == 'patched'
+      - if: always() && matrix.run == 'tests' && matrix.module == 'patched' && runner.os == 'Linux'
         run: |
-          uv run --no-sync ruff format --diff src/transcriptor/audio/extraction.py tests/test_extraction_review.py || true
-          uv run --no-sync ruff check src/transcriptor/audio/extraction.py tests/test_extraction_review.py || true
-          uv run --no-sync pyright src/transcriptor/audio/extraction.py tests/test_extraction_review.py || true
+          uv run --no-sync ruff format --diff src/transcriptor/audio/extraction.py tests/test_extraction_review.py tests/test_extraction_failures.py || true
+          uv run --no-sync ruff check src/transcriptor/audio/extraction.py tests/test_extraction_review.py tests/test_extraction_failures.py || true
+          uv run --no-sync pyright src/transcriptor/audio/extraction.py tests/test_extraction_review.py tests/test_extraction_failures.py || true

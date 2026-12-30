@@ -8,6 +8,7 @@ import gc
 import os
 import re
 import stat
+import threading
 import wave
 from collections.abc import Callable, Iterable, Iterator
 from contextlib import suppress
@@ -439,7 +440,8 @@ def _watch(
 
 def _write(pieces: Iterable[bytes], target: Path) -> float:
     """Save the pieces, with another name until they are all there. Tell the seconds."""
-    partial = target.with_name(f"{target.name}.part")
+    # Two files with the same name can be on their way at the same time
+    partial = target.with_name(f"{target.name}.{threading.get_ident()}.part")
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         try:
