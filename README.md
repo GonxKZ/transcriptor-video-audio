@@ -4,25 +4,29 @@
 
 Una aplicación de escritorio para convertir en texto vídeos y audios sin que salgan de tu ordenador. Está hecha con Python, Qt y Whisper.
 
-**Todavía no transcribe.** Puedes abrirla, añadir un vídeo y ver la onda de su sonido, pero el trabajo se para antes de pasar la voz a texto. No hay ninguna versión publicada.
+**Está a medio hacer.** Ya transcribe: añades un vídeo y, cuando termina, el texto aparece en el editor. Pero le faltan partes importantes, y no hay ninguna versión publicada.
 
 ## Qué funciona hoy
 
 - La ventana se abre sin conexión y sin descargar ningún modelo, y un recorrido guiado enseña sus cuatro partes.
-- Al añadir un vídeo o un audio, FFmpeg saca el sonido a un WAV mono de 16 kHz y le ajusta el volumen, y la ventana dibuja su onda.
-- El programa localiza los tramos en los que alguien habla.
-- Los ajustes se guardan en un archivo y se leen al arrancar.
+- Al añadir un vídeo o un audio, la ventana dibuja la onda de su sonido y Whisper lo pasa a texto. El editor enseña cada frase con el momento en que se dice, y también cada palabra.
+- El idioma se reconoce solo.
+- Si añades otro archivo mientras tanto, espera su turno.
+- Cada frase se guarda en cuanto sale. Si cierras el programa a medias, o se cae, vuelve a añadir el archivo y sigue por donde iba.
+- Un archivo que ya está hecho se abre al momento, sin volver a transcribirlo.
+- Si algo falla, la barra de estado dice qué ha pasado, y el archivo siguiente continúa.
 
-Cada punto tiene su prueba en `tests/`. En cada cambio se pasan en Ubuntu 24.04, con Python 3.12 y 3.13, y en Windows Server 2025, con Python 3.13, donde se saltan las que necesitan FFmpeg.
+Cada punto tiene su prueba en `tests/`. En cada cambio se pasan en Ubuntu 24.04, con Python 3.12 y 3.13, y en Windows Server 2025, con Python 3.13. En los dos sistemas se transcriben además dos grabaciones con el modelo más pequeño.
+
+[Cómo funciona por dentro](docs/arquitectura.md) explica qué hace cada parte y qué se guarda.
 
 ## Qué falta
 
-- **Transcribir.** Los hilos que pasan la voz a texto, sitúan cada palabra y distinguen a quien habla terminan con un error al arrancar. El progreso se queda en el 50 % y el editor, vacío, así que tampoco hay nada que exportar.
-- **Cambiar los ajustes desde la ventana.** El diálogo no se abre.
-- **Reproducir el sonido sin errores.** A cada avance, la consola recibe uno: el editor busca la palabra que suena y aún no tiene ninguna.
-- **Contar qué ha fallado.** Casi todos los errores salen solo en la consola.
+- **Cambiar los ajustes desde la ventana.** El diálogo no se abre. Hasta que lo haga, se cambian a mano en `settings.json`.
+- **Decir quién habla y afinar el momento de cada palabra.** Los dos ajustes existen, pero el programa todavía no les hace caso.
+- **Grabaciones largas.** El programa prepara el sonido entero de una vez, y una hora pide unos 3 GB de memoria.
+- **Usar una tarjeta NVIDIA.** El programa la busca, y si no consigue usarla sigue con el procesador. Las bibliotecas que necesita se instalan con `uv sync --extra cuda` (1,4 GB, con la licencia propia de NVIDIA), pero falta comprobar con una tarjeta de verdad que las encuentra. Con una tarjeta AMD o Intel se usa el procesador: [por qué, y por dónde empezar a cambiarlo](docs/decisiones/0004-sin-motor-onnx.md).
 - **Quitar el ruido.** El ajuste existe, pero no hace nada.
-- **Usar la tarjeta gráfica.** PyTorch se instala sin CUDA, y el motor para DirectML no transcribe.
 - **Instalarse en Windows.** Las recetas de PyInstaller e Inno Setup (`transcriptor.spec` y `transcriptor.iss`) no dan todavía un programa que arranque.
 
 ## Instalación
@@ -30,9 +34,9 @@ Cada punto tiene su prueba en `tests/`. En cada cambio se pasan en Ubuntu 24.04,
 Necesitas:
 
 - Git, para descargar el código.
-- [uv](https://docs.astral.sh/uv/getting-started/installation/), que instala las bibliotecas y, si hace falta, Python. Sirven Python 3.12 y 3.13. Con 3.14 no se puede, porque WhisperX aún no lo admite.
+- [uv](https://docs.astral.sh/uv/getting-started/installation/), que instala las bibliotecas y, si hace falta, Python. Sirven Python 3.12 y 3.13.
 - FFmpeg, con `ffmpeg` y `ffprobe` en el `PATH`. Sin él la ventana se abre, pero no lee ningún archivo.
-- Sitio en el disco. En Linux se descarga cerca de 1 GB, que instalado ocupa unos 3.
+- Unos 300 MB de descarga, que instalados en Linux ocupan 1 GB. El modelo que pasa la voz a texto son otros 500 MB, y se baja solo con el primer archivo.
 
 A un Ubuntu 24.04 con escritorio le faltan Git, FFmpeg y una biblioteca que usa Qt:
 
@@ -51,43 +55,63 @@ uv run python -m transcriptor
 
 `uv run python -m transcriptor --version` escribe la versión sin abrir la ventana.
 
+## Cómo se usa
+
+1. Pulsa «Add Audio/Video File» y elige un vídeo o un audio.
+2. Primero aparece la onda del sonido y, al terminar, el texto. La primera vez se descarga antes el modelo, y la barra de progreso avanza mientras tanto.
+3. `File > Export` lo guarda como subtítulos en SRT o en VTT.
+
+Los ajustes se cambian en `settings.json`, con el programa cerrado. Estos son los que cuentan hoy al transcribir:
+
+| Ajuste | Qué hace |
+|---|---|
+| `model_size` | El modelo: `tiny`, `base`, `small`, `medium` o `large-v3`. Cuanto más grande, menos se equivoca, más tarda y más memoria pide. `auto` es `small` |
+| `language` | El idioma, con sus dos letras: `"es"`, `"en"`… Con `null` lo reconoce el programa |
+| `backend` | `auto` usa una tarjeta NVIDIA si la hay. `cpu` obliga a usar el procesador |
+| `beam_size` | Cuántas frases posibles compara antes de decidirse. Son cinco |
+| `normalize_loudness` | Iguala el volumen del sonido antes de transcribirlo |
+
 ## Dónde guarda las cosas
 
-Todo va a la carpeta `.transcriptor` de tu usuario, o a la que diga la variable `TRANSCRIPTOR_HOME`:
+Casi todo va a la carpeta `.transcriptor` de tu usuario, o a la que diga la variable `TRANSCRIPTOR_HOME`:
 
 - `settings.json` son los ajustes.
-- `jobs/` guarda el sonido de cada archivo que añades, entero y cortado en tramos. El programa no lo borra: hazlo tú si la grabación es delicada.
+- `jobs/` tiene una carpeta por cada archivo, con su sonido y su texto. El sonido se borra al volver a abrir el programa, si el archivo se terminó. El texto se queda: bórralo tú si la grabación es delicada.
+
+Los modelos van a la carpeta de Hugging Face, `.cache/huggingface`, que comparten todos los programas que los usan. La variable `HF_HOME` la cambia.
 
 ## Qué sale de tu ordenador
 
-Nada: ni las grabaciones, ni el texto, ni cómo usas el programa. ONNX Runtime, pyannote.audio y las bibliotecas de Hugging Face informan de su uso a quien las hace si nadie lo impide, y el programa lo apaga antes de cargarlas. Si ya has puesto tú `ORT_DISABLE_TELEMETRY`, `PYANNOTE_METRICS_ENABLED` o `HF_HUB_DISABLE_TELEMETRY`, respeta lo que digan.
+Ni las grabaciones, ni el texto, ni cómo usas el programa. ONNX Runtime, pyannote.audio y las bibliotecas de Hugging Face informan de su uso a quien las hace si nadie lo impide, y el programa lo apaga antes de cargarlas. Si ya has puesto tú `ORT_DISABLE_TELEMETRY`, `PYANNOTE_METRICS_ENABLED` o `HF_HUB_DISABLE_TELEMETRY`, respeta lo que digan.
 
-Lo único que tendrá que descargar son los modelos, la primera vez que hagan falta. Hoy no llega a pedir ninguno.
+La única conexión es para descargar un modelo de [Hugging Face](https://huggingface.co/Systran), la primera vez que hace falta. Después funciona sin internet.
 
 ## Desarrollo
 
-`uv sync` instala también las herramientas. El CI pasa estas cuatro órdenes:
+`uv sync` instala también las herramientas. El CI pasa estas órdenes:
 
 ```bash
 uv run ruff format --check .
 uv run ruff check .
+uv run deptry src
 uv run pyright
 uv run pytest
+uv run pytest -m model
 ```
 
-Las pruebas no usan la red, los modelos ni tus ajustes, y en Linux no necesitan pantalla. En un servidor o en un contenedor, Qt pide además las bibliotecas que instala [`ci.yml`](.github/workflows/ci.yml).
+La última transcribe de verdad, con el modelo `tiny`, que descarga la primera vez (75 MB). Las demás pruebas no usan la red ni los modelos. Ninguna toca tus ajustes, y en Linux no necesitan pantalla. En un servidor o en un contenedor, Qt pide además las bibliotecas que instala [`ci.yml`](.github/workflows/ci.yml).
 
 | Carpeta | Qué hace |
 |---|---|
-| `src/transcriptor/audio` | Saca el sonido de un archivo, localiza la voz y lo reproduce |
-| `src/transcriptor/pipeline` | Lleva cada archivo de una etapa a la siguiente, cada una en su hilo |
-| `src/transcriptor/transcription` | Llama a los motores que transcriben, sitúan las palabras y distinguen a quien habla |
+| `src/transcriptor/audio` | Saca el sonido de un archivo y lo reproduce |
+| `src/transcriptor/pipeline` | Lleva cada archivo hasta su texto y guarda lo que va saliendo |
+| `src/transcriptor/transcription` | El motor que transcribe, el proceso donde trabaja y los modelos que usa |
 | `src/transcriptor/ui` | La ventana, el editor y el recorrido guiado |
 | `src/transcriptor/utils` | Los ajustes y las carpetas del usuario |
 | `benchmarks` | Mide la velocidad y la tasa de palabras equivocadas |
 | `tools` | Comprueba que la licencia de cada dependencia está aceptada |
 
-[Por qué cada dependencia está en la versión que está](docs/decisiones/0001-dependencias.md) explica los topes de `pyproject.toml`. Los cambios se apuntan en [CHANGELOG.md](CHANGELOG.md), y los fallos de seguridad se avisan como dice [SECURITY.md](SECURITY.md).
+Las decisiones están escritas con sus motivos: [qué versión lleva cada dependencia](docs/decisiones/0001-dependencias.md) y [por qué el motor trabaja en otro proceso](docs/decisiones/0002-un-trabajo-cada-vez.md). Los cambios se apuntan en [CHANGELOG.md](CHANGELOG.md), y los fallos de seguridad se avisan como dice [SECURITY.md](SECURITY.md).
 
 `PROJECT_SUMMARY.md`, `UI_UX_IMPROVEMENTS_SUMMARY.md`, `TODO.md` y `TESTING_PLAN.md` son de septiembre de 2025 y cuentan lo que se quería hacer, no lo que hace el programa.
 

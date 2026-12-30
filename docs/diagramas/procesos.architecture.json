@@ -1,0 +1,28 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {"title": "Los procesos y lo que se dicen", "quality_profile": "showcase", "viewBox": [1160, 720], "legend": {"mode": "hidden"}},
+  "components": [
+    {"id": "window", "type": "frontend", "label": "Ventana", "sublabel": "da órdenes y escucha", "pos": [90, 210], "size": [190, 64]},
+    {"id": "reception", "type": "backend", "label": "Hilo de recepción", "sublabel": "¿ya está hecho?", "pos": [430, 110], "size": [200, 64]},
+    {"id": "engine", "type": "backend", "label": "Hilo del motor", "sublabel": "un archivo tras otro", "pos": [430, 310], "size": [200, 64]},
+    {"id": "extractor", "type": "cloud", "label": "Proceso de recepción", "sublabel": "repone un audio borrado", "pos": [850, 110], "size": [220, 64]},
+    {"id": "speech", "type": "cloud", "label": "Proceso del motor", "sublabel": "extrae el audio y transcribe", "pos": [850, 310], "size": [220, 64]},
+    {"id": "journal", "type": "database", "label": "job.jsonl", "sublabel": "estado y frases", "pos": [430, 560], "size": [200, 64]},
+    {"id": "wav", "type": "database", "label": "audio.wav", "sublabel": "mono, 16 kHz", "pos": [850, 560], "size": [220, 64]}
+  ],
+  "boundaries": [
+    {"kind": "region", "label": "Programa", "pad": 40, "wraps": ["window", "reception", "engine"]},
+    {"kind": "region", "label": "Procesos hijos", "pad": 40, "wraps": ["extractor", "speech"]},
+    {"kind": "region", "label": "jobs/<huella>", "pad": 40, "wraps": ["journal", "wav"]}
+  ],
+  "connections": [
+    {"id": "add", "from": "window", "to": "reception", "label": "archivo", "variant": "emphasis", "fromSide": "top", "toSide": "left"},
+    {"id": "queue", "from": "reception", "to": "engine", "label": "a la cola", "fromSide": "bottom", "toSide": "top", "labelAt": [530, 246]},
+    {"id": "states", "from": "engine", "to": "window", "label": "estados", "variant": "dashed", "fromSide": "left", "toSide": "bottom"},
+    {"id": "extract", "from": "reception", "to": "extractor", "label": "tarea y avisos"},
+    {"id": "transcribe", "from": "engine", "to": "speech", "label": "tarea y avisos"},
+    {"id": "save", "from": "engine", "to": "journal", "label": "guarda cada frase", "fromSide": "bottom", "toSide": "top", "labelAt": [530, 460]},
+    {"id": "sound", "from": "speech", "to": "wav", "label": "escribe y lee", "fromSide": "bottom", "toSide": "top", "labelAt": [960, 460]}
+  ]
+}
