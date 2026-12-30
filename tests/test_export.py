@@ -1,11 +1,13 @@
 """Writing a transcript in a file, in any of the five formats."""
 
+import errno
 import os
 import subprocess
 import sys
 from collections.abc import Callable, Generator
 from contextlib import AbstractContextManager, contextmanager
 from pathlib import Path
+from typing import IO, Any
 
 import pytest
 
@@ -105,6 +107,21 @@ def open_in_another_program(path: Path) -> Generator[None]:
         yield
 
 
+def fail(function: str, error: int) -> Callable[[Path], AbstractContextManager[None]]:
+    """Make a function of the system fail, as it does in some folders."""
+
+    def refuse(*_: object) -> None:
+        raise OSError(error, os.strerror(error))
+
+    @contextmanager
+    def trouble(path: Path) -> Generator[None]:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(os, function, refuse)
+            yield
+
+    return trouble
+
+
 on_windows = sys.platform == "win32"
 is_root = not on_windows and os.geteuid() == 0  # nothing is forbidden to it
 not_on_windows = pytest.mark.skipif(on_windows, reason="needs POSIX")
@@ -196,6 +213,26 @@ def test_a_link_still_points_to_the_file(tmp_path: Path) -> None:
 
     assert link.is_symlink()
     assert file.read_text(encoding="utf-8") == "Buenos días.\n"
+
+
+def test_replaces_a_file_where_there_are_no_permissions(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """As in the WebDAV folders that the file manager of GNOME opens."""
+    path = tmp_path / "charla.txt"
+    path.write_bytes(BEFORE)
+    open_ = Path.open
+
+    def open_whole(path: Path, mode: str = "r", **more: Any) -> IO[Any]:
+        if "+" in mode:  # to change a part of it
+            raise OSError(errno.ENOTSUP, os.strerror(errno.ENOTSUP))
+        return open_(path, mode, **more)
+
+    monkeypatch.setattr(Path, "open", open_whole)
+    with fail("chmod", errno.ENOTSUP)(path):
+        export(SHORT, path, "txt")
+
+    assert path.read_text(encoding="utf-8") == "Buenos días.\n"
 
 
 def test_does_not_load_qt() -> None:
