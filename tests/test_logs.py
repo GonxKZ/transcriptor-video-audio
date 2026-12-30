@@ -228,10 +228,14 @@ def test_a_very_long_message_keeps_its_two_ends(told: Told) -> None:
 
 def test_a_name_that_is_not_text_does_not_stop_the_log(told: Told) -> None:
     """Linux lets a file have any bytes for a name, and Python reads them like this."""
-    in_this_thread(lambda: fail("declaraci\udcf3n.mp4"))
 
-    assert "declaraci\\udcf3n.mp4" in written()
-    "".join(told[0]).encode()
+    def lose_the_file() -> None:
+        raise OSError("declaraci\udcf3n.mp4 is lost")
+
+    in_this_thread(lose_the_file)
+
+    assert "declaraci\\udcf3n.mp4 is lost" in written()
+    assert "declaraci\\udcf3n.mp4 is lost" in told[0][0]
 
 
 def test_without_a_console_what_is_printed_goes_to_the_log(

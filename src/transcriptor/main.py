@@ -92,7 +92,7 @@ def _open_window_without_saving(app: QApplication, folder: Path) -> int:
 
 def _what_prevents_writing(folder: Path) -> OSError | None:
     """Return the answer of the system, because Qt only says that it cannot lock."""
-    probe = folder / "probe"
+    probe = folder / "transcriptor.probe"
     try:
         folder.mkdir(parents=True, exist_ok=True)
         probe.write_text("Transcriptor deletes this as soon as it can write it.")
