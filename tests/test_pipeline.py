@@ -521,6 +521,39 @@ def test_stopping_takes_less_than_two_seconds(
         assert pipeline.unfinished() == [path]
 
 
+def test_a_file_can_be_cancelled_while_its_process_starts(
+    open_pipeline: Open, window: Window, record: Record
+) -> None:
+    """Until that process takes its end of the pipe, on Windows, the program has it."""
+    pipeline = open_pipeline()
+    path = record("ENDLESS AUDIO")
+    pipeline.start_processing(path)
+    wait_until(multiprocessing.active_children)
+
+    pipeline.cancel(path)
+
+    window.wait_for(path, "cancelled")
+    other = record("Goodbye.", name="other.mp4")
+    assert texts(pipeline.process_file(other)) == ["Goodbye."]
+
+
+def test_a_process_that_ends_while_it_starts_does_not_stop_the_queue(
+    open_pipeline: Open, window: Window, record: Record
+) -> None:
+    pipeline = open_pipeline()
+    path = record("ENDLESS AUDIO")
+    pipeline.start_processing(path)
+    wait_until(multiprocessing.active_children)
+    [process] = multiprocessing.active_children()
+
+    process.kill()
+
+    words = "The extraction of the audio stopped unexpectedly"
+    assert (window.wait_for(path, "failed").error or "").startswith(words)
+    other = record("Goodbye.", name="other.mp4")
+    assert texts(pipeline.process_file(other)) == ["Goodbye."]
+
+
 def test_a_file_that_waits_can_be_cancelled(
     open_pipeline: Open, window: Window, record: Record, diary: Diary
 ) -> None:

@@ -125,9 +125,14 @@ class Worker:
         """
         working = False
         try:
-            connection = self._send(task, cancelled)
+            connection, process = self._send(task, cancelled)
             working = True
             while working:
+                # On Windows, the program has a copy of the other end until the process
+                # takes it. If the process ends before, recv would wait for ever
+                wait([connection, process.sentinel])
+                if not connection.poll():
+                    raise EOFError
                 notice: Notice | Failed = connection.recv()
                 working = not isinstance(notice, (ExtractedAudio, Finished, Failed))
                 if isinstance(notice, Failed):
@@ -164,7 +169,9 @@ class Worker:
             self._process.join()
         self._process = self._connection = None
 
-    def _send(self, task: Task, cancelled: threading.Event) -> Connection:
+    def _send(
+        self, task: Task, cancelled: threading.Event
+    ) -> tuple[Connection, SpawnProcess]:
         """Give a task to the process, after starting it if there is none."""
         with self._lock:
             if cancelled.is_set():
@@ -176,12 +183,11 @@ class Worker:
                     target=serve, args=(other_end, self._create_engine), daemon=True
                 )
                 process.start()
-                # With another copy open, nobody would notice that the process ends
-                other_end.close()
+                other_end.close()  # the process has its own
                 self._process, self._connection = process, connection
             self._current = cancelled
             self._connection.send(task)
-            return self._connection
+            return self._connection, self._process
 
     def _last_words(self, task: Task) -> str:
         """Explain that the process has died in the middle of a task."""
