@@ -1,285 +1,161 @@
-# type: ignore
-"""
-Transcription module using faster-whisper for high-fidelity speech recognition.
-"""
+"""Speech recognition with faster-whisper, which runs Whisper on CTranslate2."""
 
 import logging
-import os
-from collections.abc import Iterator
-from dataclasses import dataclass
-from enum import Enum
+import wave
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-try:
-    from faster_whisper import WhisperModel
+import numpy as np
+import numpy.typing as npt
 
-    FASTER_WHISPER_AVAILABLE = True
-except ImportError:
-    FASTER_WHISPER_AVAILABLE = False
-    WhisperModel = None
+from . import EngineError, Sentence, Transcription, devices
+from .devices import Device
+
+if TYPE_CHECKING:
+    from faster_whisper.transcribe import Segment, TranscriptionInfo
+
+RATE = 16000  # samples per second of the WAV, and the only rate that Whisper takes
+
+type Samples = npt.NDArray[np.float32]
 
 logger = logging.getLogger(__name__)
 
 
-class ModelSize(Enum):
-    """Whisper model sizes."""
-
-    TINY = "tiny"
-    BASE = "base"
-    SMALL = "small"
-    MEDIUM = "medium"
-    LARGE_V1 = "large-v1"
-    LARGE_V2 = "large-v2"
-    LARGE_V3 = "large-v3"
-
-
-@dataclass
-class TranscriptionSegment:
-    """Represents a transcribed segment."""
-
-    id: int
-    seek: int
-    start: float
-    end: float
-    text: str
-    tokens: list[int]
-    temperature: float
-    avg_logprob: float
-    compression_ratio: float
-    no_speech_prob: float
-    words: list[dict] | None = None  # Word-level timing if available
-
-
-@dataclass
-class TranscriptionResult:
-    """Complete transcription result."""
-
-    segments: list[TranscriptionSegment]
-    language: str
-    language_probability: float
-
-
 class FasterWhisperTranscriber:
-    """
-    High-fidelity transcription using faster-whisper (CTranslate2 implementation).
+    """A Whisper model in memory, on an NVIDIA card or on the processor.
 
-    faster-whisper packages Whisper over CTranslate2 for significantly
-    faster and more memory-efficient inference, supporting int8/int16
-    quantization and execution on CPU or CUDA.
+    If the card fails, the processor does what is left.
     """
 
     def __init__(
-        self,
-        model_size: str = "large-v3",
-        device: str = "cuda",
-        compute_type: str = "float16",
-        download_root: str | None = None,
-    ):
-        """
-        Initialize the transcriber.
-
-        Args:
-            model_size: Model size (tiny, base, small, medium, large-v3)
-            device: Device to use (cuda, cpu)
-            compute_type: Compute type (float16, int8, int16, etc.)
-            download_root: Directory to download models to
-        """
-        if not FASTER_WHISPER_AVAILABLE:
-            raise ImportError(
-                "faster-whisper is not installed. "
-                "Install it with: pip install faster-whisper"
-            )
-
-        self.model_size = model_size
-        self.device = device
-        self.compute_type = compute_type
-        self.download_root = download_root
-        self.model = None
-        self._load_model()
-
-    def _load_model(self):
-        """Load the Whisper model."""
+        self, folder: Path, model: str, device: Device, compute_type: str = "auto"
+    ) -> None:
+        self.model = model
+        self.device = device.name
+        self.warnings: list[str] = []
+        self._folder = folder
+        self._compute_type = compute_type
         try:
-            logger.info(f"Loading Whisper model: {self.model_size} on {self.device}")
-
-            model_args = {
-                "model_size_or_path": self.model_size,
-                "device": self.device,
-                "compute_type": self.compute_type,
-            }
-
-            if self.download_root:
-                model_args["download_root"] = self.download_root
-
-            self.model = WhisperModel(**model_args)
-            logger.info("Whisper model loaded successfully")
-
-        except Exception as e:
-            logger.error(f"Failed to load Whisper model: {e}")
-            raise
+            self._load(device)
+        except RuntimeError as error:
+            self._leave_the_card(error)
 
     def transcribe(
         self,
-        audio_path: str,
+        path: Path,
+        *,
         language: str | None = None,
-        task: str = "transcribe",
         beam_size: int = 5,
-        temperature: float = 0.0,
-        vad_filter: bool = True,
-        **kwargs,
-    ) -> TranscriptionResult | None:
-        """
-        Transcribe an audio file.
+        start_at: float = 0.0,
+    ) -> Transcription:
+        """Transcribe a WAV of 16 kHz and 16 bits from a given second onwards."""
+        samples = _read(path)
+        segments, info = self._begin(samples, language, beam_size, start_at)
+        return Transcription(
+            # In a silence, Whisper gives a language that means nothing
+            language=info.language if info.duration_after_vad else language,
+            duration=len(samples) / RATE,
+            segments=self._sentences(
+                segments, samples, info.language, beam_size, start_at
+            ),
+        )
 
-        Args:
-            audio_path: Path to the audio file (16kHz mono WAV recommended)
-            language: Language code (None for auto-detection)
-            task: Task type ("transcribe" or "translate")
-            beam_size: Beam size for decoding
-            temperature: Temperature for sampling
-            vad_filter: Whether to apply VAD filter
-            **kwargs: Additional arguments for the transcriber
-
-        Returns:
-            Transcription result or None if failed
-        """
-        if not os.path.exists(audio_path):
-            logger.error(f"Audio file not found: {audio_path}")
-            return None
+    def _load(self, device: Device) -> None:
+        """Bring the model to the memory of a device."""
+        from faster_whisper import WhisperModel
 
         try:
-            logger.info(f"Transcribing: {audio_path}")
-
-            # Prepare transcription parameters
-            transcribe_args = {
-                "language": language,
-                "task": task,
-                "beam_size": beam_size,
-                "temperature": temperature,
-                "vad_filter": vad_filter,
-                **kwargs,
-            }
-
-            # Perform transcription
-            segments, info = self.model.transcribe(audio_path, **transcribe_args)
-
-            # Convert segments to our format
-            transcription_segments = []
-            for segment in segments:
-                # Convert word timings if available
-                words = None
-                if hasattr(segment, "words") and segment.words:
-                    words = [
-                        {
-                            "start": word.start,
-                            "end": word.end,
-                            "word": word.word,
-                            "probability": word.probability,
-                        }
-                        for word in segment.words
-                    ]
-
-                transcription_segments.append(
-                    TranscriptionSegment(
-                        id=segment.id,
-                        seek=segment.seek,
-                        start=segment.start,
-                        end=segment.end,
-                        text=segment.text,
-                        tokens=segment.tokens,
-                        temperature=segment.temperature,
-                        avg_logprob=segment.avg_logprob,
-                        compression_ratio=segment.compression_ratio,
-                        no_speech_prob=segment.no_speech_prob,
-                        words=words,
-                    )
-                )
-
-            result = TranscriptionResult(
-                segments=transcription_segments,
-                language=info.language,
-                language_probability=info.language_probability,
+            self._whisper = WhisperModel(
+                str(self._folder),
+                device=device.name,
+                device_index=device.index,
+                compute_type=devices.compute_type(self._compute_type, device.name),
             )
+        except (RuntimeError, MemoryError) as error:
+            if device.name == "cuda":
+                raise
+            raise EngineError(
+                f"The model {self.model} could not be loaded ({error}). If this "
+                "computer has little memory, choose a smaller model."
+            ) from error
 
-            logger.info(f"Transcription completed. Detected language: {info.language}")
-            return result
+    def _leave_the_card(self, error: RuntimeError) -> None:
+        """Give the work to the processor, unless it is the one that has failed."""
+        if self.device == "cpu":
+            raise error
+        logger.warning("The graphics card has failed: %s", error)
+        self.warnings.append(
+            f"The graphics card could not be used ({error}), so the processor did the "
+            "work. It takes longer."
+        )
+        self.device = "cpu"
+        self._load(Device("cpu"))
 
-        except Exception as e:
-            logger.error(f"Error during transcription: {e}")
-            return None
+    def _begin(
+        self, samples: Samples, language: str | None, beam_size: int, start_at: float
+    ) -> "tuple[Iterable[Segment], TranscriptionInfo]":
+        """Look for the speech from a second onwards, and for its language."""
+        try:
+            return self._whisper.transcribe(  # pyright: ignore[reportUnknownMemberType]
+                samples[round(start_at * RATE) :],
+                language=language,
+                beam_size=beam_size,
+                # One without the other gives wrong times to what follows a silence
+                vad_filter=True,
+                word_timestamps=True,
+            )
+        except RuntimeError as error:
+            self._leave_the_card(error)
+            return self._begin(samples, language, beam_size, start_at)
 
-    def transcribe_stream(
+    def _sentences(
         self,
-        audio_path: str,
-        language: str | None = None,
-        task: str = "transcribe",
-        beam_size: int = 5,
-        temperature: float = 0.0,
-        **kwargs,
-    ) -> Iterator[TranscriptionSegment]:
-        """
-        Transcribe an audio file and yield segments as they become available.
-
-        Args:
-            audio_path: Path to the audio file (16kHz mono WAV recommended)
-            language: Language code (None for auto-detection)
-            task: Task type ("transcribe" or "translate")
-            beam_size: Beam size for decoding
-            temperature: Temperature for sampling
-            **kwargs: Additional arguments for the transcriber
-
-        Yields:
-            Transcription segments as they are processed
-        """
-        if not os.path.exists(audio_path):
-            logger.error(f"Audio file not found: {audio_path}")
-            return
-
+        segments: "Iterable[Segment]",
+        samples: Samples,
+        language: str,
+        beam_size: int,
+        start_at: float,
+    ) -> Iterator[Sentence]:
+        """Give the sentences one by one, with their times in the whole file."""
+        done = start_at
         try:
-            logger.info(f"Streaming transcription: {audio_path}")
-
-            # Prepare transcription parameters
-            transcribe_args = {
-                "language": language,
-                "task": task,
-                "beam_size": beam_size,
-                "temperature": temperature,
-                **kwargs,
-            }
-
-            # Perform streaming transcription
-            segments, info = self.model.transcribe(audio_path, **transcribe_args)
-
-            logger.info(
-                f"Streaming transcription started. Detected language: {info.language}"
-            )
-
             for segment in segments:
-                # Convert word timings if available
-                words = None
-                if hasattr(segment, "words") and segment.words:
-                    words = [
-                        {
-                            "start": word.start,
-                            "end": word.end,
-                            "word": word.word,
-                            "probability": word.probability,
-                        }
-                        for word in segment.words
-                    ]
+                sentence = _translate(segment, start_at)
+                if sentence["text"]:
+                    yield sentence
+                done = sentence["end"]
+        except RuntimeError as error:
+            self._leave_the_card(error)
+            segments, _ = self._begin(samples, language, beam_size, done)
+            yield from self._sentences(segments, samples, language, beam_size, done)
 
-                yield TranscriptionSegment(
-                    id=segment.id,
-                    seek=segment.seek,
-                    start=segment.start,
-                    end=segment.end,
-                    text=segment.text,
-                    tokens=segment.tokens,
-                    temperature=segment.temperature,
-                    avg_logprob=segment.avg_logprob,
-                    compression_ratio=segment.compression_ratio,
-                    no_speech_prob=segment.no_speech_prob,
-                    words=words,
-                )
 
-        except Exception as e:
-            logger.error(f"Error during streaming transcription: {e}")
+def _read(path: Path) -> Samples:
+    """Read a WAV as the numbers from -1 to 1 that Whisper takes."""
+    with wave.open(str(path)) as audio:
+        samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2")
+    return samples * np.float32(1 / 32768)
+
+
+def _translate(segment: "Segment", start_at: float) -> Sentence:
+    """Give a sentence its times in the whole file and the form that is saved."""
+
+    def moment(seconds: float) -> float:
+        return round(float(seconds) + start_at, 2)
+
+    return {
+        "start": moment(segment.start),
+        "end": moment(segment.end),
+        "text": segment.text.strip(),
+        "words": [
+            {
+                "word": word.word.strip(),
+                "start": moment(word.start),
+                "end": moment(word.end),
+                "score": round(float(word.probability), 3),
+            }
+            for word in segment.words or ()
+            if word.word.strip()
+        ],
+    }
