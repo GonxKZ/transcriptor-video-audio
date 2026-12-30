@@ -66,4 +66,10 @@ Para tener dos ventanas, la segunda necesita otra carpeta. En Linux:
 TRANSCRIPTOR_HOME=~/otra-carpeta uv run python -m transcriptor
 ```
 
-Si el programa no puede escribir en la carpeta de datos, porque el disco está lleno o porque no tiene permiso, te avisa y trabaja en una carpeta temporal que borra al cerrarse. Exporta antes lo que quieras conservar. Si tampoco hay sitio para esa carpeta, la ventana se abre igual, pero no guarda nada.
+En Windows, con PowerShell. La variable dura hasta que cierres esa consola:
+
+```powershell
+$env:TRANSCRIPTOR_HOME = "$HOME\otra-carpeta"; uv run python -m transcriptor
+```
+
+Si el programa no puede escribir en la carpeta de datos, porque el disco está lleno o porque no tiene permiso, te avisa y trabaja, con una copia de tus ajustes, en una carpeta temporal que borra al cerrarse. Exporta antes lo que quieras conservar. Si tampoco hay sitio para esa carpeta, la ventana se abre igual, pero no guarda nada.

@@ -2,6 +2,8 @@
 
 import json
 import re
+import subprocess
+import sys
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -325,3 +327,23 @@ def test_the_guide_says_how_much_the_log_takes() -> None:
     assert f"No pasa de {logs.MAX_BYTES // 10**6} MB" in text
     older = re.findall(r"transcriptor\.log\.(\d+)", text)
     assert max(int(number) for number in older) == logs.OLDER_FILES
+
+
+def test_the_guide_gives_the_second_window_another_folder() -> None:
+    """With the order for the system of the test, because each one has its own."""
+    windows = sys.platform == "win32"
+    shell = ["powershell", "-NoProfile", "-c"] if windows else ["bash", "-c"]
+    orders = rf"```{shell[0]}\n(.*?)\n```"
+    [order] = re.findall(orders, GUIDE.read_text("utf-8"), re.DOTALL)
+
+    # The same, with a program that only says which folder it would use
+    ask = "from transcriptor.utils.paths import data_dir; print(data_dir())"
+    program = f'"{sys.executable}" -c "{ask}"'
+    start = "uv run python -m transcriptor"
+    assert order.count(start) == 1
+    order = order.replace(start, f"& {program}" if windows else program)
+    run = subprocess.run([*shell, order], capture_output=True, text=True, timeout=120)
+
+    folder = Path(run.stdout.strip())
+    assert folder.is_absolute(), run.stderr
+    assert folder.name == "otra-carpeta"
