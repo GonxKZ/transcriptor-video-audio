@@ -61,8 +61,8 @@ Seguir desde una frase no da siempre el mismo texto que hacerlo de una vez: Whis
 
 Para preparar el sonido entero hacen falta unos 4 GB de memoria por cada hora de grabación. Es lo que llegó a pedir el proceso con una hora de voz y el modelo más pequeño.
 
-[`devices.py`](../src/transcriptor/transcription/devices.py) elige dónde trabaja: en una tarjeta NVIDIA, si la hay y nadie ha pedido lo contrario, o en el procesador. Si la tarjeta falla al cargar el modelo o a mitad de un archivo, el procesador hace lo que queda, y el trabajo termina con un aviso. Las pruebas sustituyen la tarjeta por una imitación. Con una de verdad está por comprobar.
+[`devices.py`](../src/transcriptor/transcription/devices.py) elige dónde trabaja: en una tarjeta NVIDIA, si la hay y nadie ha pedido lo contrario, o en el procesador. Si la tarjeta falla al cargar el modelo o a mitad de un archivo, el procesador hace lo que queda, y el trabajo termina con un aviso. Las pruebas sustituyen la tarjeta por una imitación. Con una RTX 4070 de portátil y sin las bibliotecas de NVIDIA, el programa hizo justo eso. Con las bibliotecas está por comprobar.
 
 [`models.py`](../src/transcriptor/transcription/models.py) tiene la lista de modelos. De cada uno guarda el repositorio de Hugging Face, el commit exacto y el tamaño, así que nadie puede cambiar lo que descarga el programa. Una descarga que se corta sigue por donde iba.
 
-`auto` es hoy `small` en todos los equipos. Es provisional: falta medir cuál conviene en cada uno.
+`auto` es hoy `small` en todos los equipos. Es provisional: falta medir cuál conviene en cada uno. [El issue 27](https://github.com/GonxKZ/transcriptor-video-audio/issues/27) reúne lo que queda por medir, también con la tarjeta.
