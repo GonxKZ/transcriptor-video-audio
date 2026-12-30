@@ -52,7 +52,7 @@ El programa no lo escribe nunca en `settings.json` ni en el registro. Las versio
 
 `logs/transcriptor.log`, en la carpeta de datos, apunta lo que hace el programa, los avisos de las bibliotecas y los errores con todos sus detalles. No pasa de 1 MB: cuando se llena, se convierte en `transcriptor.log.1` y empieza otro. Se conservan los tres anteriores, hasta `transcriptor.log.3`, y el más viejo se borra.
 
-Si algo falla sin que el programa lo esperase, un diálogo lo cuenta, y su botón «Copy details» copia los detalles. Un error que se repite sin parar sale una sola vez.
+Si algo falla sin que el programa lo esperase, un diálogo lo cuenta, y su botón «Copy details» copia los detalles. Un error que se repite sin parar sale una sola vez, y el registro apunta las diez primeras veces, la 100, la 1000 y así sucesivamente. Si lo vuelves a intentar y falla otra vez, lo verás de nuevo.
 
 El registro lleva los nombres de los archivos que abres, con sus carpetas. Míralo antes de mandárselo a alguien.
 

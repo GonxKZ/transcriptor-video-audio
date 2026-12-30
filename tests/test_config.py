@@ -146,7 +146,7 @@ def test_the_token_of_an_old_file_is_told_once_and_leaves_it_when_it_is_saved() 
     write(FIRST_FILE | {"hf_token": TOKEN, "language": "es"})
     told: list[str] = []
 
-    with logs.recording(lambda message, _details: told.append(message)):
+    with logs.recording(lambda message, _details, _closed: told.append(message)):
         config = ConfigManager()
         assert config.settings.language == "es"
         assert TOKEN in settings_file().read_text("utf-8")  # Until they copy it
@@ -220,7 +220,7 @@ def test_a_full_disk_leaves_the_old_settings_whole() -> None:
     draft.symlink_to("/dev/full")
 
     config.settings.theme = "dark"
-    with logs.recording(lambda message, _details: told.append(message)):
+    with logs.recording(lambda message, _details, _closed: told.append(message)):
         assert not config.save_settings()
 
     assert settings_file().read_bytes() == before

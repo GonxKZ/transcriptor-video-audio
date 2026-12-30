@@ -1,5 +1,7 @@
 """The dialog that tells the user what has failed."""
 
+from collections.abc import Callable
+
 from PySide6.QtCore import QObject, Qt, Signal
 from PySide6.QtWidgets import (
     QApplication,
@@ -58,7 +60,7 @@ def show_error(
 class Messenger(QObject):
     """Shows in the thread of the window what is told from any other."""
 
-    _told = Signal(str, str)
+    _told = Signal(str, str, object)
 
     def __init__(self) -> None:
         super().__init__()
@@ -67,12 +69,16 @@ class Messenger(QObject):
         # paint it again before the first time has ended
         self._told.connect(self._show, Qt.ConnectionType.QueuedConnection)
 
-    def tell(self, message: str, details: str) -> None:
-        """Show a message as soon as the window has nothing else to do."""
-        self._told.emit(message, details)
+    def tell(self, message: str, details: str, closed: Callable[[], None]) -> None:
+        """Show a message as soon as the window has nothing else to do.
 
-    def _show(self, message: str, details: str) -> None:
+        `closed` is called when the user closes it.
+        """
+        self._told.emit(message, details, closed)
+
+    def _show(self, message: str, details: str, closed: Callable[[], None]) -> None:
         # With a parent that is already closed, Qt would show the dialog and then go on
         # for ever without any window
         parent = self.window if self.window and self.window.isVisible() else None
         show_error(parent, "Transcriptor", message, details)
+        closed()

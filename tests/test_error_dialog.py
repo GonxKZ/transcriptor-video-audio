@@ -1,5 +1,6 @@
 """The dialog that tells the user what has failed."""
 
+import sys
 import threading
 from collections.abc import Callable
 
@@ -10,6 +11,7 @@ from PySide6.QtWidgets import QApplication, QDialog, QLabel, QPushButton, QWidge
 from pytestqt.qtbot import QtBot
 
 from transcriptor.ui.error_dialog import Messenger, show_error
+from transcriptor.utils import logs
 
 TRACE = 'Traceback (most recent call last):\n  File "a.py", line 1\nKeyError: 1'
 
@@ -136,7 +138,8 @@ def test_what_fails_in_another_thread_is_shown_in_the_one_of_the_window(
     qtbot.addWidget(messenger.window)
     messenger.window.show()
 
-    thread = threading.Thread(target=messenger.tell, args=("It failed.", TRACE))
+    told = ("It failed.", TRACE, lambda: None)
+    thread = threading.Thread(target=messenger.tell, args=told)
     thread.start()
     thread.join()
 
@@ -153,7 +156,34 @@ def test_does_not_open_in_the_middle_of_something(
     """Such as the painting of the window, which the dialog would start again."""
     messenger = Messenger()
 
-    messenger.tell("It failed.", TRACE)
+    messenger.tell("It failed.", TRACE, lambda: None)
 
     assert messages == []
     qtbot.waitUntil(lambda: messages != [])
+
+
+def test_who_tries_again_sees_another_dialog(
+    qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The log hears when each one closes. Until then, it does not ask for more."""
+    shown: list[str] = []
+
+    def click(name: str) -> None:
+        try:
+            raise FileNotFoundError(name)
+        except FileNotFoundError as error:
+            sys.excepthook(type(error), error, error.__traceback__)
+
+    def show_error(_parent: object, _title: str, message: str, _details: str) -> None:
+        shown.append(message)
+        click("something behind the dialog")
+
+    monkeypatch.setattr("transcriptor.ui.error_dialog.show_error", show_error)
+    monkeypatch.setattr(logs, "PAUSE", 0)
+    messenger = Messenger()
+    with logs.recording(messenger.tell):
+        for name in ["first.mp4", "second.mp4"]:
+            click(name)
+            qtbot.waitUntil(lambda name=name: name in "".join(shown))
+
+    assert len(shown) == 2

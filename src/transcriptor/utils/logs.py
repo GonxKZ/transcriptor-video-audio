@@ -2,6 +2,7 @@
 
 import io
 import logging
+import math
 import os
 import platform
 import re
@@ -9,8 +10,9 @@ import sys
 import threading
 import time
 import traceback
-from collections.abc import Callable, Generator
+from collections.abc import Callable, Generator, Hashable
 from contextlib import contextmanager, suppress
+from dataclasses import dataclass
 from importlib.metadata import version
 from logging.handlers import RotatingFileHandler
 from types import TracebackType
@@ -23,7 +25,7 @@ CONSOLE = logging.getLogger("transcriptor.console")
 MAX_BYTES = 1_000_000  # of each file
 OLDER_FILES = 3
 LONGEST = 20_000  # characters of one entry
-PAUSE = 60  # seconds without an error for it to be shown again
+PAUSE = 1  # seconds without an error, and without its dialog, to show it again
 
 UNEXPECTED = (
     "Something has failed that Transcriptor did not expect. You can go on, but what "
@@ -31,14 +33,15 @@ UNEXPECTED = (
 )
 HUGGING_FACE_TOKEN = re.compile(r"\b(?:hf|api_org)_(?:[a-z]+_)?[A-Za-z0-9]{20,}[\w.-]*")
 
-# Shows a message to the person, with the details that they can copy
-type Teller = Callable[[str, str], None]
+# Shows a message to the person, with the details that they can copy, and calls the last
+# argument when they close it
+type Teller = Callable[[str, str, Callable[[], None]], None]
 
 
 def report(message: str, error: BaseException | None = None) -> None:
     """Write something down and show it to the person too, from any thread."""
     level = logging.ERROR if error else logging.WARNING
-    LOG.log(level, message, exc_info=error, extra={"show": True})
+    LOG.log(level, message, exc_info=error, extra={"closed": lambda: None})
 
 
 @contextmanager
@@ -125,44 +128,75 @@ def recording(tell: Teller) -> Generator[None]:
                 handler.close()
 
 
-class _Failures:
-    """Reports the errors that nobody handles, but not the same one all the time.
+@dataclass
+class _Failure:
+    """An error that has happened, perhaps many times."""
 
-    One in the code that paints the window comes back many times per second.
+    times: int = 0  # since the last time that it was shown
+    last: float = -math.inf  # when it happened, or when its dialog was closed
+    open: bool = False  # its dialog
+
+
+class _Failures:
+    """Reports the errors that nobody handles, but not the same one without end.
+
+    One in the code that paints the window comes back many times per second, and also as
+    soon as the dialog in front of the window is closed.
     """
 
     def __init__(self) -> None:
-        self._seen: dict[tuple[object, ...], tuple[int, float]] = {}
+        self._seen: dict[Hashable, _Failure] = {}
+        # Not a simple lock: while it is taken, Python can destroy an object of Qt, and
+        # what that calls can fail too
+        self._lock = threading.RLock()
 
     def add(self, error: Exception) -> None:
-        # Not the message, which may carry a different number each time
-        steps = traceback.walk_tb(error.__traceback__)
-        way = (type(error), *((frame.f_code, line) for frame, line in steps))
-        now = time.monotonic()
-        times, before = self._seen.get(way, (0, now))
-        times = times + 1 if now - before < PAUSE else 1
-        self._seen[way] = times, now
-        if times == 1:
-            report(UNEXPECTED, error)
-        elif str(times).strip("0") == "1":  # 10, 100, 1000…
+        origin, now = _origin(error), time.monotonic()
+        with self._lock:
+            failure = self._seen.setdefault(origin, _Failure())
+            show = not failure.open and now - failure.last >= PAUSE
+            failure.times = times = 1 if show else failure.times + 1
+            failure.last = now
+            failure.open = failure.open or show
+
+        def closed() -> None:
+            with self._lock:
+                failure.last = time.monotonic()
+                failure.open = False
+
+        if show:
+            LOG.error(UNEXPECTED, exc_info=error, extra={"closed": closed})
+        elif times < 10 or str(times).strip("0") == "1":  # 10, 100, 1000…
             LOG.error("It has happened %d times: %s", times, _summary(error))
 
 
+def _origin(error: Exception) -> Hashable:
+    """Return what tells an error from the rest: the lines that it went through.
+
+    The message may carry a different number each time. It only counts when there are no
+    lines, because Qt has called a function with too few arguments.
+    """
+    steps = traceback.walk_tb(error.__traceback__)
+    lines = [(frame.f_code, line) for frame, line in steps]
+    return (type(error), *lines) if lines else _summary(error)
+
+
 class _Screen(logging.Handler):
-    """Shows to the person what comes from `report`, and nothing else."""
+    """Shows to the person what they have to know, and nothing else."""
 
     def __init__(self, tell: Teller) -> None:
         super().__init__()
         self._tell = tell
 
     def emit(self, record: logging.LogRecord) -> None:
-        if not hasattr(record, "show"):
+        closed: Callable[[], None] | None = getattr(record, "closed", None)
+        if closed is None:
             return
         message, details = record.getMessage(), ""
         if record.exc_info and (error := record.exc_info[1]):
             message += f"\n\n{_summary(error)}"
             details = "".join(traceback.format_exception(error))
-        self._tell(_clean(message), _clean(details))
+        self._tell(_clean(message), _clean(details), closed)
 
 
 class _Formatter(logging.Formatter):
