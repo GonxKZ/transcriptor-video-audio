@@ -1,7 +1,6 @@
 """A Hugging Face of this computer, with a single small model that weighs very little.
 
-It answers as the real one does to what huggingface_hub asks, and it can be slow or cut
-a download halfway.
+It answers as the real one does to what huggingface_hub asks.
 """
 
 import json
@@ -27,18 +26,14 @@ MODEL = Model(
     repository="tests/whisper",
     revision=REVISION,
     size=sum(len(data) for name, data in FILES.items() if name != "README.md"),
-    languages=("en", "es"),
 )
 
 
 @dataclass
 class Hub:
-    """What the server does, and what it has been asked for."""
+    """Where the server is, and what it has been asked for."""
 
     url: str = ""
-    # How many bytes of model.bin it sends before cutting, and how long it then waits
-    cut_after: int | None = None
-    wait: threading.Event = field(default_factory=threading.Event)
     requests: list[tuple[str, str, str | None]] = field(
         default_factory=list[tuple[str, str, str | None]]
     )
@@ -86,15 +81,8 @@ def serve_hub() -> Generator[Hub]:
                 self.send_header(header, value)
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
-            if not body:
-                return
-            if hub.cut_after is None or len(data) <= hub.cut_after:
+            if body:
                 self.wfile.write(data)
-                return
-            self.wfile.write(data[: hub.cut_after])
-            self.wfile.flush()
-            hub.wait.wait(60)
-            self.close_connection = True
 
         def log_message(self, format: str, *args: Any) -> None:
             pass
@@ -106,6 +94,5 @@ def serve_hub() -> Generator[Hub]:
     try:
         yield hub
     finally:
-        hub.wait.set()
         server.shutdown()
         server.server_close()

@@ -12,7 +12,7 @@ from transcriptor.pipeline.jobs import Job
 from transcriptor.transcription import Sentence
 from transcriptor.utils.config import AppSettings
 
-SETTINGS = AppSettings(model_size="tiny")
+SETTINGS = AppSettings(model_size="tiny", normalize_loudness=False)
 NAME = "0123456789abcdef" * 2
 
 
@@ -132,7 +132,7 @@ def test_the_size_counts_only_the_jobs(tmp_path: Path, job: Job) -> None:
         {"model_size": "base"},
         {"language": "es"},
         {"beam_size": 1},
-        {"normalize_loudness": False},
+        {"normalize_loudness": True},
     ],
 )
 def test_what_changes_the_text_changes_the_folder(
