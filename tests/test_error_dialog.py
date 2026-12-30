@@ -133,12 +133,20 @@ def look(qapp: QApplication, request: pytest.FixtureRequest) -> Iterator[None]:
 
 
 @pytest.mark.usefixtures("look")
+@pytest.mark.parametrize("reads", [False, True])
 @pytest.mark.parametrize("key", [Qt.Key.Key_Return, Qt.Key.Key_Escape])
-def test_a_key_closes_it(key: Qt.Key, qtbot: QtBot) -> None:
+def test_a_key_closes_it(key: Qt.Key, reads: bool, qtbot: QtBot) -> None:
+    """Also when somebody has clicked on the text, which takes the focus."""
     still_open: list[bool] = []
 
     def press_the_key(dialog: QDialog) -> None:
-        QTest.keyClick(dialog, key)
+        dialog.activateWindow()
+        assert QTest.qWaitForWindowActive(dialog)
+        if reads:
+            [text] = [label for label in dialog.findChildren(QLabel) if label.text()]
+            QTest.mouseClick(text, Qt.MouseButton.LeftButton)
+            assert text.hasFocus()
+        QTest.keyClick(dialog.focusWidget(), key)
         still_open.append(dialog.isVisible())
 
     with_the_dialog(press_the_key)

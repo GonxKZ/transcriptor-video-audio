@@ -53,9 +53,11 @@ def show_error(
     layout = QVBoxLayout(dialog)
     layout.addLayout(row)
     layout.addWidget(buttons)
-    # The one that Enter presses. With the style sheet of the window, Qt would take the
-    # one on the left, which copies the details and leaves the dialog there
-    buttons.button(QDialogButtonBox.StandardButton.Close).setDefault(True)
+    # Enter presses this one, also after a click on the text. With the style sheet of
+    # the window, Qt would choose the one on the left, which copies the details
+    close = buttons.button(QDialogButtonBox.StandardButton.Close)
+    close.setDefault(True)
+    close.setFocus()
     dialog.exec()
     dialog.deleteLater()  # Its parent would keep it
 
