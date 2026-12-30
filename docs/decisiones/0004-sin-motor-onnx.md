@@ -5,7 +5,7 @@
 
 ## Qué pasaba
 
-El README de septiembre de 2025 anunciaba dos motores, uno con CUDA y otro con ONNX Runtime y DirectML. El segundo era para los equipos con Windows que no tienen una tarjeta NVIDIA. ONNX Runtime es una biblioteca que abre modelos guardados en el formato ONNX, y DirectML, la pieza de Windows que lleva los cálculos a cualquier tarjeta compatible con DirectX 12.
+El README de septiembre de 2025 anunciaba dos motores: uno con CUDA, que solo sirve para las tarjetas NVIDIA, y otro con ONNX Runtime y DirectML, para los demás equipos con Windows. ONNX Runtime es una biblioteca que abre modelos guardados en el formato ONNX, y DirectML, la pieza de Windows que lleva los cálculos a cualquier tarjeta compatible con DirectX 12.
 
 Ese motor estaba en `transcription/onnx_backend.py` y no transcribía. Con ONNX Runtime 1.32.0 y PyTorch 2.8.0 pasaba esto:
 
@@ -14,7 +14,7 @@ Ese motor estaba en `transcription/onnx_backend.py` y no transcribía. Con ONNX 
 - **No conseguía modelos.** El conversor que debía crearlos falló con las cuatro formas de guardar un modelo de PyTorch que se probaron.
 - **Nadie lo usaba.** Ningún módulo de la aplicación lo importaba.
 
-El guion que lo comprueba y sus salidas están en [el PR que retira el motor](https://github.com/GonxKZ/transcriptor-video-audio/pull/10).
+Los dos guiones que lo comprueban y sus salidas están en [el PR que retira el motor](https://github.com/GonxKZ/transcriptor-video-audio/pull/10).
 
 ## Qué se ha decidido
 
@@ -40,10 +40,12 @@ Del código retirado solo vale cómo elige el dispositivo: `_load_model()` pide 
 
 Antes de escribir un motor conviene mirar estos caminos. **No se ha probado ninguno:**
 
-- **AMD.** CTranslate2 publica desde febrero de 2026 [paquetes para ROCm](https://opennmt.net/CTranslate2/hardware_support.html), que es para AMD lo que CUDA para NVIDIA. Cubren las series RX 6000 y RX 7000, en Linux y en Windows, y la tarjeta se elige igual, con `device="cuda"`. Haría falta instalar ROCm, pero no cambiar de motor.
+- **AMD.** CTranslate2 publica desde febrero de 2026 [paquetes para ROCm](https://opennmt.net/CTranslate2/hardware_support.html), que es para AMD lo que CUDA para NVIDIA. Cubren las series RX 6000 y RX 7000, en Linux y en Windows, y la tarjeta se elige igual, con `device="cuda"`. Haría falta instalar ROCm, pero no cambiar de motor. [El issue #12](https://github.com/GonxKZ/transcriptor-video-audio/issues/12) dice qué hay que comprobar.
 - **Intel.** [OpenVINO GenAI](https://openvinotoolkit.github.io/openvino.genai/docs/use-cases/speech-recognition/) ejecuta Whisper en la tarjeta y da el tiempo de cada palabra.
-- **Cualquier marca.** [whisper.cpp](https://github.com/ggml-org/whisper.cpp#vulkan-gpu-support) usa la tarjeta a través de Vulkan, una interfaz que admiten todos los fabricantes, pero hay que compilarlo para eso.
-- **ONNX.** [onnx-asr](https://github.com/istupakov/onnx-asr) ya ejecuta Whisper con ONNX Runtime, aunque se queda siempre con la palabra más probable, sin comparar frases. Microsoft [ya no añade nada a DirectML](https://github.com/microsoft/DirectML) y recomienda Windows ML, que en Python es [`onnxruntime-windowsml`](https://pypi.org/project/onnxruntime-windowsml/).
+- **Cualquier marca.** [whisper.cpp](https://github.com/ggml-org/whisper.cpp#vulkan-gpu-support) usa la tarjeta a través de Vulkan, una interfaz común a las distintas marcas. En Windows hay que compilarlo, porque los programas que publica no traen Vulkan.
+- **Cualquier marca, con ONNX.** [onnx-asr](https://github.com/istupakov/onnx-asr) ya ejecuta Whisper con ONNX Runtime y explica [cómo usar DirectML](https://istupakov.github.io/onnx-asr/installation/#hardware-acceleration). Se queda siempre con la palabra más probable, sin comparar frases, y la última versión publicada, la 0.13.0, no dice cuándo suena cada una. Su rama principal ya lo dice.
+
+Microsoft [ya no añade nada a DirectML](https://github.com/microsoft/DirectML). Recomienda [Windows ML](https://learn.microsoft.com/en-us/windows/ai/new-windows-ml/overview), una copia de ONNX Runtime que mantiene el equipo de Windows y que lleva DirectML dentro. En Python, esa copia es el paquete `onnxruntime-windowsml`.
 
 ## Qué se ha descartado
 
