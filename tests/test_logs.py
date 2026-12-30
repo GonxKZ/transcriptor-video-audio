@@ -353,7 +353,8 @@ def test_the_token_is_not_written_or_shown(
     token: str, told: Told, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     if token != TOKEN:
-        monkeypatch.setenv("HF_TOKEN", token)
+        # Whoever sends it leaves out the spaces, so the errors have it without them
+        monkeypatch.setenv("HF_TOKEN", f" {token} ")
 
     logging.getLogger("library").warning("Authorization: Bearer %s", token)
     in_this_thread(lambda: fail(f"{token} in hf_hub_download"))

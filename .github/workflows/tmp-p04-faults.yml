@@ -24,14 +24,7 @@ jobs:
       matrix:
         run:
           - chosen.py
-          - every_piece.py utils/logs.py 0 3
-          - every_piece.py utils/logs.py 1 3
-          - every_piece.py utils/logs.py 2 3
           - every_piece.py utils/config.py 0 2
-          - every_piece.py utils/config.py 1 2
-          - every_piece.py ui/error_dialog.py 0 1
-          - every_piece.py ui/settings_dialog.py 0 1
-          - count_dialogs.py
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:

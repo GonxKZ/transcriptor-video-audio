@@ -206,6 +206,20 @@ def test_works_with_the_keyboard_alone(dialog: SettingsDialog) -> None:
     assert dialog.result() == QDialog.DialogCode.Accepted
 
 
+def test_the_button_to_cancel_closes_it(dialog: SettingsDialog) -> None:
+    """Escape does too, but that is a matter of Qt."""
+    [cancel] = [
+        button
+        for button in dialog.findChildren(QPushButton)
+        if button.accessibleName() == "Cancel"
+    ]
+
+    cancel.click()
+
+    assert not dialog.isVisible()
+    assert dialog.result() == QDialog.DialogCode.Rejected
+
+
 def test_every_control_has_its_label(dialog: SettingsDialog) -> None:
     form = dialog.findChild(QFormLayout)
     assert form is not None
@@ -274,7 +288,7 @@ def test_the_menu_of_the_window_opens_it_and_saves(
     assert settings_file().read_bytes() == saved
 
 
-def test_the_theme_of_the_menu_saves_the_rest_too_and_the_texts_say_so(
+def test_choosing_a_theme_in_the_menu_saves_everything_and_the_texts_say_so(
     request: pytest.FixtureRequest, caplog: pytest.LogCaptureFixture
 ) -> None:
     """An old token leaves the file there, so whoever uses it has to copy it before."""

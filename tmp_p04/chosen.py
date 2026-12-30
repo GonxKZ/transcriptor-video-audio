@@ -66,10 +66,24 @@ FAULTS = {
     "20 a pause of two seconds": ("PAUSE = 1  #", "PAUSE = 2  #"),
     "21 nine times": ("times < 10 or", "times < 9 or"),
 }
+ELSEWHERE = {
+    "the button to cancel does nothing": (
+        "src/transcriptor/ui/settings_dialog.py",
+        "        buttons.rejected.connect(self.reject)\n",
+        "",
+        "tests/test_settings_dialog.py",
+    ),
+    "the spaces around HF_TOKEN count": (
+        "src/transcriptor/utils/logs.py",
+        'os.environ.get("HF_TOKEN", "").strip()',
+        'os.environ.get("HF_TOKEN", "")',
+        "tests/test_logs.py",
+    ),
+}
 ABOUT_THE_LOG = ["tests/test_logs.py", "tests/test_error_dialog.py"]
 TEXTS = (
     "tests/test_settings_dialog.py::"
-    "test_the_theme_of_the_menu_saves_the_rest_too_and_the_texts_say_so"
+    "test_choosing_a_theme_in_the_menu_saves_everything_and_the_texts_say_so"
 )
 
 
@@ -115,6 +129,21 @@ def main() -> None:
             print(f"{name} tests, {fault:42} {summary(result)}", flush=True)
             outcome.setdefault(fault, []).append("-" if result[0] == 0 else "noticed")
         logs.write_text(right_code, "utf-8")
+
+    print("== Faults that the automatic pass found")
+    for name, root in {"old": old, "new": new}.items():
+        for fault, (module, before, after, tests) in ELSEWHERE.items():
+            right_code = (root / module).read_text("utf-8")
+            assert right_code.count(before) == 1, fault
+            (root / module).write_text(right_code.replace(before, after), "utf-8")
+            result = run(root, tests)
+            print(f"{name} tests, {fault:42} {summary(result)}", flush=True)
+            outcome.setdefault(fault, []).append("-" if result[0] == 0 else "noticed")
+            (root / module).write_text(right_code, "utf-8")
+
+    print("== Everything as it is now")
+    files = ["config", "logs", "settings_dialog", "error_dialog"]
+    print(summary(run(new, *(f"tests/test_{each}.py" for each in files))))
 
     print(f"\n{'':42} {'old tests':10} new tests")
     for fault, (before, after) in outcome.items():
