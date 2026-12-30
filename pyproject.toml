@@ -28,7 +28,7 @@ dependencies = [
     "ffmpeg-python==0.2.0",
     "numpy>=2",
     # whisperx 3.8.6 does not say so, but its main branch already excludes 4.2
-    "pyannote.audio>=4.0,<4.2",
+    "pyannote.audio>=4.0,<4.3",
     "pyqtgraph>=0.13",
     "PySide6-Addons>=6.8,<7",
     "PySide6-Essentials>=6.8,<7",
