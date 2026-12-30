@@ -37,7 +37,7 @@ El cantonés (`"yue"`) solo lo entiende `large-v3`.
 
 `version` es el formato del archivo, y no hay que tocarlo. Los primeros archivos no lo llevan, y cuatro de sus valores venían de fábrica sin que nadie los eligiera: el modelo `large-v3`, la tarjeta gráfica, el volumen igualado y el segundo modelo para las palabras. Al leer uno de esos archivos, el programa cambia los cuatro por los de ahora y conserva lo demás.
 
-También puedes escribir en el archivo con el programa cerrado. Si pones un valor que no se admite o un nombre que no existe, el programa lo ignora, lo apunta en el registro y sigue con el resto. Si no entiende el archivo, usa los valores de fábrica y te avisa, pero no lo toca hasta que vuelvas a aceptar el diálogo.
+También puedes escribir en el archivo con el programa cerrado. Si pones un valor que no se admite o un nombre que no existe, el programa lo ignora, lo apunta en el registro y sigue con el resto. Si no entiende el archivo, usa los valores de fábrica y te avisa, pero no lo toca hasta que vuelvas a aceptar el diálogo. Si `settings.json` es un enlace a otro archivo, el que cambia es ese otro.
 
 ## El token de Hugging Face
 

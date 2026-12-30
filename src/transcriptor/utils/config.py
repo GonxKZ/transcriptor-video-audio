@@ -154,7 +154,9 @@ class ConfigManager:
         The user is told about the failure here, so the caller has nothing to add.
         """
         content = json.dumps(self.settings.to_dict(), indent=2) + "\n"
-        draft = self.config_path.with_name(self.config_path.name + ".tmp")
+        # Where a link leads, because the new file would take the place of the link
+        real_path = Path(os.path.realpath(self.config_path))
+        draft = real_path.with_name(real_path.name + ".tmp")
         try:
             draft.parent.mkdir(parents=True, exist_ok=True)
             with open(draft, "w", encoding="utf-8") as file:
@@ -162,7 +164,7 @@ class ConfigManager:
                 file.flush()
                 # Without this, a power cut could leave the new name on an empty file
                 os.fsync(file.fileno())
-            os.replace(draft, self.config_path)
+            os.replace(draft, real_path)
         except OSError as error:
             with suppress(OSError):
                 draft.unlink()

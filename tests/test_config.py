@@ -230,6 +230,46 @@ def test_a_full_disk_leaves_the_old_settings_whole() -> None:
     assert "[Errno 28]" in message
 
 
+def link(path: Path, target: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        path.symlink_to(target)
+    except OSError:
+        pytest.skip("Windows only lets an administrator make links")
+
+
+@pytest.mark.parametrize("exists", [True, False])
+def test_a_link_leads_to_the_file_that_changes(exists: bool, tmp_path: Path) -> None:
+    """Such as the one of somebody who keeps the settings of every program together."""
+    real = tmp_path / "dotfiles" / "transcriptor.json"
+    if exists:
+        real.parent.mkdir()
+        real.write_text(json.dumps({"version": 1, "language": "es"}))
+    link(settings_file(), real)
+    config = ConfigManager()
+
+    config.settings.theme = "dark"
+    assert config.save_settings()
+
+    language = "es" if exists else None
+    changed = FACTORY | {"language": language, "theme": "dark"}
+    assert json.loads(real.read_text("utf-8")) == changed
+    assert settings_file().is_symlink()
+    assert [file.name for file in real.parent.iterdir()] == ["transcriptor.json"]
+
+
+def test_links_that_go_round_in_circles_do_not_prevent_saving() -> None:
+    other = settings_file().with_name("other.json")
+    link(settings_file(), other)
+    link(other, settings_file())
+    config = ConfigManager()
+
+    config.settings.theme = "dark"
+    assert config.save_settings()
+
+    assert ConfigManager().settings.theme == "dark"
+
+
 def test_the_guide_shows_the_file_as_it_comes_from_the_factory() -> None:
     [example] = re.findall(r"```json\n(.*?)```", GUIDE.read_text("utf-8"), re.DOTALL)
 
