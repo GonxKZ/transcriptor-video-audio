@@ -290,7 +290,6 @@ tempfile.mkdtemp = mkdtemp
 def test_the_errors_of_any_thread_are_written_and_shown(
     person: Person, data: Path
 ) -> None:
-    """With the real window, because one of its libraries brings its own hook."""
     fail_twice = """
 def fail(where):
     raise RuntimeError("it failed in " + where)
@@ -308,7 +307,7 @@ def use():
     threading.Thread(target=fail, args=["a thread"]).start()
 """
 
-    assert person.run(fail_twice) == 0
+    assert person.run(EMPTY_WINDOW, fail_twice) == 0
 
     assert log(data).count(", in fail\n") == 2
     for where in ["the window", "a thread"]:

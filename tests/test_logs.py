@@ -153,7 +153,7 @@ def test_an_error_nobody_expects_is_written_with_its_trace_and_told_once(
 def test_an_error_is_told_once_with_the_hooks_of_pyqtgraph(
     run: Callable[[Callable[[], None]], None], pyqtgraph_loads: str
 ) -> None:
-    """When it is imported, it puts its own hooks around the ones that it finds."""
+    """Its console puts them around the ones it finds. The window does not open it."""
     told: list[str] = []
     if pyqtgraph_loads == "before":
         ExceptionHandler()
