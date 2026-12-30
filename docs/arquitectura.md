@@ -53,7 +53,7 @@ Dentro hay dos archivos ([`pipeline/jobs.py`](../src/transcriptor/pipeline/jobs.
 - `job.jsonl` cuenta lo que se ha hecho, con una línea en JSON por cada cosa. Cada frase se escribe en cuanto sale. Si el programa muere a mitad de una línea, esa se descarta y las demás valen. La vez siguiente continúa desde el final de la última frase guardada.
 - `audio.wav` es el sonido, mono y a 16 kHz. La onda y el reproductor lo usan mientras la ventana está abierta. Al arrancar se borran los de los trabajos que terminaron, y si hacen falta se vuelven a extraer.
 
-Seguir desde una frase no da siempre el mismo texto que hacerlo de una vez: Whisper se ayuda de lo que acaba de oír, y al volver a empezar no lo tiene. Lo guardado no cambia, pero lo que viene detrás puede salir con otras palabras. Se probó a cortar la entrevista de las pruebas al final de cada frase, con el modelo más pequeño. El resto cambió en ocho de los once cortes, y en uno se perdió un «No».
+Seguir desde una frase no da siempre el mismo texto que hacerlo de una vez: Whisper se ayuda de lo que acaba de oír, y al volver a empezar no lo tiene. Lo guardado no cambia, pero lo que viene detrás puede salir con otras palabras. Se probó a cortar la entrevista de las pruebas al final de cada frase, con el modelo más pequeño. El resto cambió en ocho de los once cortes, y en uno se perdió un «No». [El issue 26](https://github.com/GonxKZ/transcriptor-video-audio/issues/26) explica cómo evitarlo.
 
 ## El motor
 
