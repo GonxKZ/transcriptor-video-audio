@@ -46,6 +46,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - name: Look for published advisories in what everybody installs
         run: |
           uv export --locked --no-dev --no-emit-project --no-hashes --quiet \
@@ -115,6 +116,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv run --locked --only-group security zizmor .github
         env:
           GH_TOKEN: ${{ github.token }}

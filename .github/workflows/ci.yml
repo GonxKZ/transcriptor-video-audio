@@ -34,6 +34,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync --locked
       - run: uv run ruff format --check .
       - run: uv run ruff check .
@@ -69,6 +70,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: ${{ matrix.python }}
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv sync --locked
       # The Windows runners have a desktop, so there the window opens for real
       - run: uv run pytest
@@ -96,6 +98,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.13"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv build
       - name: Install the wheel in an empty environment
         run: |
