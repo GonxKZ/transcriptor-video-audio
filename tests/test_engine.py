@@ -168,6 +168,36 @@ def test_skips_the_silences_and_asks_for_the_times_of_the_words(
     np.testing.assert_allclose(samples, faster_whisper.decode_audio(str(wav)))
 
 
+@pytest.mark.parametrize(
+    ("silence", "sentences"),
+    [
+        (1.9, [(1.0, 5.9, "Hola. Buenos días.")]),
+        (2.0, [(1.0, 2.0, "Hola."), (4.0, 6.0, "Buenos días.")]),
+    ],
+)
+def test_no_sentence_has_a_long_silence_inside(
+    silence: float,
+    sentences: list[tuple[float, float, str]],
+    whisper: type[FakeWhisper],
+    wav: Path,
+    tmp_path: Path,
+) -> None:
+    """The filter hides it from Whisper, which can join what there is on both sides."""
+    joined = segment(1, 4, "Hola. Buenos días.")
+    joined.end += silence
+    assert joined.words
+    for word in joined.words[1:]:
+        word.start += silence
+        word.end += silence
+    whisper.sentences = (joined,)
+
+    found = list(make_engine(tmp_path).transcribe(wav).segments)
+
+    assert [(s["start"], s["end"], s["text"]) for s in found] == sentences
+    words = [word["word"] for sentence in found for word in sentence["words"]]
+    assert words == ["Hola.", "Buenos", "días."]
+
+
 def test_goes_on_from_a_second(
     whisper: type[FakeWhisper], wav: Path, tmp_path: Path
 ) -> None:

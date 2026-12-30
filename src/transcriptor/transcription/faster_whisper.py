@@ -3,6 +3,8 @@
 import logging
 import wave
 from collections.abc import Iterable, Iterator
+from dataclasses import replace
+from itertools import chain, pairwise
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,6 +18,7 @@ if TYPE_CHECKING:
     from faster_whisper.transcribe import Segment, TranscriptionInfo
 
 RATE = 16000  # samples per second of the WAV, and the only rate that Whisper takes
+SILENCE = 2.0  # seconds: the shortest silence that the filter takes out
 
 type Samples = npt.NDArray[np.float32]
 
@@ -120,7 +123,7 @@ class FasterWhisperTranscriber:
         """Give the sentences one by one, with their times in the whole file."""
         done = start_at
         try:
-            for segment in segments:
+            for segment in chain.from_iterable(map(_separate, segments)):
                 sentence = _translate(segment, start_at)
                 if sentence["text"]:
                     yield sentence
@@ -136,6 +139,29 @@ def _read(path: Path) -> Samples:
     with wave.open(str(path)) as audio:
         samples = np.frombuffer(audio.readframes(audio.getnframes()), dtype="<i2")
     return samples * np.float32(1 / 32768)
+
+
+def _separate(segment: "Segment") -> "Iterator[Segment]":
+    """Cut a sentence where it has a long silence inside.
+
+    Whisper does not hear the silences that the filter takes out, so it can join the end
+    of a sentence with the start of another that comes much later.
+    """
+    words = segment.words or []
+    cuts = [
+        number
+        for number, (word, following) in enumerate(pairwise(words), 1)
+        if following.start - word.end >= SILENCE
+    ]
+    if not cuts:
+        yield segment
+        return
+    for first, last in pairwise([0, *cuts, len(words)]):
+        part = words[first:last]
+        text = "".join(word.word for word in part)
+        yield replace(
+            segment, start=part[0].start, end=part[-1].end, text=text, words=part
+        )
 
 
 def _translate(segment: "Segment", start_at: float) -> Sentence:
