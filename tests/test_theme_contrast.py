@@ -42,6 +42,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMenu,
     QSpinBox,
+    QSplitter,
+    QToolBar,
     QToolTip,
     QWhatsThis,
     QWidget,
@@ -212,8 +214,6 @@ def full_window(qtbot: QtBot, request: pytest.FixtureRequest) -> MainWindow:
     pipeline = FakePipeline()
     window = MainWindow(config, pipeline)
     qtbot.addWidget(window)
-    # Wide enough for the five columns of the tree
-    window.resize(2800, 1000)
 
     words: list[dict[str, object]] = []
     for number, (score, speaker) in enumerate(product(SCORES, SPEAKERS)):
@@ -231,11 +231,21 @@ def full_window(qtbot: QtBot, request: pytest.FixtureRequest) -> MainWindow:
         "/media/ana.mp4",
         [{"start": 0.0, "end": 20.0, "text": "The sentence", "words": words}],
     )
+
+    toolbar = window.findChild(QToolBar)
     tree = window.transcription_editor.segments_tree
+    beside = tree.parentWidget()
+    assert toolbar
+    assert isinstance(beside, QSplitter)
+    # Windows has an icon for this button, and then its text is not written
+    toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextOnly)
+    # Room for the five columns of the tree with any font
+    window.resize(2800, 1000)
+    beside.setSizes([3, 1])
+    window.show()
     tree.expandAll()
     for column in range(tree.columnCount()):
         tree.resizeColumnToContents(column)
-    window.show()
     return window
 
 

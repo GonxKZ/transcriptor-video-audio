@@ -65,6 +65,12 @@ class QuietPlayer(AudioPlayer):
         self.asked.append(f"seek {position_ms}")
 
 
+@pytest.fixture(autouse=True)
+def no_other_window(qapp: QApplication) -> None:
+    """The windows of other tests would also follow the theme."""
+    delete_closed_windows()
+
+
 @pytest.fixture
 def pipeline() -> FakePipeline:
     return FakePipeline()
@@ -110,7 +116,6 @@ def quiet_window(
     player: QuietPlayer,
     loads: list[str],
 ) -> MainWindow:
-    delete_closed_windows()
     window = MainWindow(config, pipeline, player)
     qtbot.addWidget(window)
     return window
