@@ -4,6 +4,7 @@ import html
 import io
 import re
 import unicodedata
+from dataclasses import replace
 from itertools import pairwise
 from pathlib import Path
 from typing import NamedTuple
@@ -168,6 +169,12 @@ def test_srt_has_no_braces_because_players_hide_what_is_inside() -> None:
     assert subtitle.shown == r"(\an8)Hola, (buenas) tardes."
 
 
+@pytest.mark.parametrize("text", ["a<b ", "a\\b ", "--> "])
+def test_the_invisible_characters_of_srt_have_room_in_the_line(text: str) -> None:
+    for subtitle in play("srt", Segment(0, 1, text * 20)):
+        assert max(map(len, subtitle.written.split("\n"))) <= 42
+
+
 def test_srt_says_who_speaks_before_the_text() -> None:
     phrase = Segment(0, 1, "Buenos días.", speaker="R&D <jefa>\nde obra")
 
@@ -235,6 +242,19 @@ def test_puts_a_long_text_in_two_lines(format: str, text: str, shown: str) -> No
     [subtitle] = play(format, Segment(0, 1, text, words))
 
     assert subtitle.shown == shown
+
+
+@both_formats
+def test_a_language_without_spaces_is_cut_between_two_words(format: str) -> None:
+    # I get up at six every morning, go for a walk in the park and then go to work.
+    # The middle is inside the word for the walk
+    before = ["私は", "毎朝", "六時に", "起きて"]
+    texts = [*before, "公園を散歩してから", "会社に", "行きます"]
+    words = tuple(Word(text, n, n + 1) for n, text in enumerate(texts))
+
+    [subtitle] = play(format, Segment(0, 7, "".join(texts), words))
+
+    assert subtitle.shown == "私は毎朝六時に起きて\n公園を散歩してから会社に行きます"
 
 
 @both_formats
@@ -359,12 +379,39 @@ def test_the_time_of_the_phrase_counts_more_than_the_one_of_its_words(
 
 
 @both_formats
+def test_a_phrase_that_the_user_shortens_still_goes_before_the_next_one(
+    format: str,
+) -> None:
+    phrase = said(
+        ("Hoy nos acompaña Marta, que lleva media vida", 0, 4),
+        ("haciendo pan en el mismo horno de leña de su abuela.", 4, 9),
+    )
+
+    subtitles = play(format, replace(phrase, end=3), Segment(3.5, 5, "Gracias."))
+
+    assert [(s.start, s.end, s.shown) for s in subtitles] == [
+        (0, 3000, "Hoy nos acompaña Marta,\nque lleva media vida"),
+        (3000, 3500, "haciendo pan en el mismo\nhorno de leña de su abuela."),
+        (3500, 5000, "Gracias."),
+    ]
+
+
+@both_formats
 def test_an_accent_is_never_cut_from_its_letter(format: str) -> None:
     subtitles = play(format, Segment(0, 1, "e\u0301" * 100))
 
     lines = [line for s in subtitles for line in s.shown.split("\n")]
     assert "".join(lines) == "e\u0301" * 100
     assert not any(line.startswith("\u0301") for line in lines)
+
+
+@both_formats
+def test_a_letter_with_more_accents_than_fit_in_a_line_is_cut(format: str) -> None:
+    subtitles = play(format, Segment(0, 1, "e" + "\u0301" * 100))
+
+    lines = [line for s in subtitles for line in s.shown.split("\n")]
+    assert "".join(lines) == "e" + "\u0301" * 100
+    assert max(map(len, lines)) == 42
 
 
 seconds = st.floats(0, 3600)
