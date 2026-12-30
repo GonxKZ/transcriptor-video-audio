@@ -1,0 +1,129 @@
+# Only for the branch tmp/p03-review, which is deleted when the answers are read
+name: Temporary (review of the extraction)
+
+on:
+  push:
+    branches: [tmp/p03-review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  DO_NOT_TRACK: "1"
+  ORT_DISABLE_TELEMETRY: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
+jobs:
+  try:
+    name: ${{ matrix.run }}
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - hole.py lab/hole
+          - layouts.py
+          - wav.py lab/wav
+          - not_media.py lab/not_media
+          - containers.py
+          - playlists.py
+          - volume.py
+          - hostile.py
+          - loss.py 200
+          - fuzz.py 900 1000
+          - fuzz.py 900 5000
+          - faults.py
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install FFmpeg, strace and the libraries that Qt expects
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg strace \
+            libdbus-1-3 libegl1 libfontconfig1 libfreetype6 libgl1 \
+            libglib2.0-0t64 libgssapi-krb5-2 libpulse0 libva-drm2 libxkbcommon0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+          save-cache: false
+      - run: uv sync --locked
+      - env:
+          PYTHONPATH: ${{ github.workspace }}
+          QT_QPA_PLATFORM: offscreen
+          RUN: ${{ matrix.run }}
+        run: |
+          read -r -a words <<< "$RUN"
+          uv run --no-sync python "tmp_p03/${words[0]}" "${words[@]:1}"
+
+  fate:
+    name: Files of the FFmpeg tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg rsync
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+          save-cache: false
+      - run: uv sync --locked
+      - name: Download only the formats that the window offers
+        run: |
+          mkdir "$RUNNER_TEMP/samples"
+          filters=()
+          for e in mp3 wav mp4 mov avi mkv mka flac m4a aac ogg oga opus wma wmv asf flv webm mp2 ts; do
+            filters+=(--include="*.$e" --include="*.${e^^}")
+          done
+          rsync -rtLW --timeout=60 --contimeout=60 --max-size=40m --prune-empty-dirs \
+            --include='*/' "${filters[@]}" --exclude='*' \
+            rsync://fate-suite.ffmpeg.org/fate-suite/ "$RUNNER_TEMP/samples/"
+          du -sh "$RUNNER_TEMP/samples"
+      - env:
+          PYTHONPATH: ${{ github.workspace }}
+        run: uv run --no-sync python tmp_p03/fate.py "$RUNNER_TEMP/samples"
+
+  together:
+    name: With the pipeline of the pull request 21
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends ffmpeg \
+            libdbus-1-3 libegl1 libfontconfig1 libfreetype6 libgl1 \
+            libglib2.0-0t64 libgssapi-krb5-2 libpulse0 libva-drm2 libxkbcommon0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+          python-version: "3.13"
+          save-cache: false
+      - name: Join the three branches
+        run: |
+          git config user.name "CI"
+          git config user.email "ci@localhost"
+          git merge --no-edit origin/main
+          git merge --no-edit origin/fix/one-job-at-a-time
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest -q
+        env:
+          QT_QPA_PLATFORM: offscreen
