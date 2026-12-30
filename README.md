@@ -100,7 +100,7 @@ uv run pytest
 uv run pytest -m model
 ```
 
-La última transcribe de verdad, con el modelo `tiny`, que descarga la primera vez (75 MB). Las demás pruebas no usan la red ni los modelos. Ninguna toca tus ajustes, y en Linux no necesitan pantalla. En un servidor o en un contenedor, Qt pide además las bibliotecas que instala [`ci.yml`](.github/workflows/ci.yml).
+La última transcribe de verdad, con el modelo `tiny`, que descarga la primera vez (78 MB). Las demás pruebas no usan la red ni los modelos. Ninguna toca tus ajustes, y en Linux no necesitan pantalla. En un servidor o en un contenedor, Qt pide además las bibliotecas que instala [`ci.yml`](.github/workflows/ci.yml).
 
 | Carpeta | Qué hace |
 |---|---|

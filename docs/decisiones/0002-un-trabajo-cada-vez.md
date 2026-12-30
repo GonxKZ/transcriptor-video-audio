@@ -27,7 +27,7 @@ Arreglar los hilos de uno en uno no dejaba en ningún momento un programa que fu
 
 **El motor recibe el archivo entero.** Es él quien quita los silencios y busca dónde empieza cada frase. La etapa que localizaba la voz desaparece, y con ella `silero-vad`, que obligaba a instalar PyTorch.
 
-**PyTorch, WhisperX y pyannote.audio pasan a ser opcionales.** [El 0001](0001-dependencias.md) los instalaba siempre. Ahora son los extras `align` y `speakers`, porque nada de lo que funciona hoy los necesita. Sin ellos se instalan 31 paquetes en lugar de 117, y ninguno tiene avisos de seguridad pendientes. Las bibliotecas de NVIDIA van en el extra `cuda`.
+**PyTorch, WhisperX y pyannote.audio pasan a ser opcionales.** [El 0001](0001-dependencias.md) los instalaba siempre. Ahora son los extras `align` y `speakers`, porque nada de lo que funciona hoy los necesita. Sin ellos se instalan 31 paquetes en lugar de 114, y ninguno tiene avisos de seguridad pendientes. Las bibliotecas de NVIDIA van en el extra `cuda`.
 
 ## Qué se ha descartado
 
