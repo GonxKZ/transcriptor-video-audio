@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from itertools import accumulate, pairwise, zip_longest
 
 from transcriptor.export.text import milliseconds, one_line, visible
-from transcriptor.transcript import Segment
+from transcriptor.transcript import Segment, find_words
 
 WIDTH = 42  # characters in a line, and there are two lines at most
 
@@ -81,7 +81,7 @@ def _cut_phrase(segment: Segment, names_first: bool) -> list[Cue]:
 
 def _pieces(segment: Segment) -> list[_Piece]:
     text = visible(segment.text).strip()
-    marks = _find_words(segment, text)
+    marks = _find_times(segment, text)
     heard: list[tuple[int, int]] = []  # when each letter starts and ends
     for (first, since), (last, until) in pairwise(marks):
         count = last - first
@@ -104,22 +104,20 @@ def _pieces(segment: Segment) -> list[_Piece]:
     return pieces
 
 
-def _find_words(segment: Segment, text: str) -> list[tuple[int, int]]:
-    """Say when each word begins and ends, from its place in the text.
+def _find_times(segment: Segment, text: str) -> list[tuple[int, int]]:
+    """Say when the voice is at each place of the text where a word begins or ends.
 
-    A word does not count if it is no longer there, or if its time goes back or is
-    outside the phrase. The time between two words is for what is between them.
+    A word does not count if its time goes back or is outside the phrase. The time
+    between two words is for what is between them.
     """
     end = milliseconds(segment.end)
     marks = [(0, milliseconds(segment.start))]
-    for word in segment.words:
-        place, now = marks[-1]
-        letters = visible(word.text)
-        found = text.find(letters, place)
-        starts = max(milliseconds(word.start), now)
-        ends = min(milliseconds(word.end), end)
-        if found >= 0 and starts <= ends:
-            marks += [(found, starts), (found + len(letters), ends)]
+    for those, part in find_words([word.text for word in segment.words], text):
+        heard = segment.words[those]
+        starts = max(milliseconds(heard[0].start), marks[-1][1])
+        ends = min(milliseconds(heard[-1].end), end)
+        if starts <= ends:
+            marks += [(part.start, starts), (part.stop, ends)]
     return [*marks, (len(text), end)]
 
 

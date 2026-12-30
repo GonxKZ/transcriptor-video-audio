@@ -1,12 +1,15 @@
 """The transcript that the editor corrects and the exporters write."""
 
 from dataclasses import replace
+from itertools import count, islice
 from pathlib import Path
 from typing import Any
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
-from transcriptor.transcript import Segment, Transcript, Word
+from transcriptor.transcript import Segment, Transcript, Word, find_words
 
 # What the pipeline gives. The number has no confidence, and the last phrase has neither
 # words nor speaker
@@ -107,3 +110,114 @@ def test_a_correction_goes_through_the_same_checks() -> None:
     }
     with pytest.raises(ValueError, match="before it starts"):
         replace(phrase, end=7.0)
+
+
+@pytest.mark.parametrize(
+    ("words", "text"),
+    [
+        # What is written in place of a word is heard when the word was
+        ("No |se |si", "No |sé |si"),
+        ("con |mi |tío |y", "con |una |vecina |y"),
+        # Although the letters of a word are also inside another
+        ("en |la |fuente", "de |la |fuente"),
+        # What has been added has no word, and the words that are gone have no part
+        ("Vale, ||empezamos", "Vale, |hoy |empezamos"),
+        ("eh, |y |dos |en |dos", "|Y |dos |en |dos"),
+        # If their number changes, the letters say where each one begins
+        ("como |por |que |no", "como |por|que |no"),
+        ("dos |mesas, ||sillas |y", "dos |mesa. |Una |silla |y"),
+        ("Eh, |esta |no", "|Ésta |no"),
+        ("la |mesa, |¿vale?", "la |mesa.|"),
+        # A sentence that is cut in two. The full stop is not in place of a word, nor
+        # is the end of another
+        ("un |25% |y |creció", "un |25 %. ||Creció"),
+        ("la |venta |y |luego", "las |ventas. ||Luego"),
+        ("- |Fue |a |ver", "- |Fue. |A |ver"),
+        # In French, a space goes before some of them
+        ("25 |pour |cent", "25 % !||"),
+        # In the languages that do not separate the words, any letter can begin one
+        ("彼|は|来た", "私|は|行った"),
+        ("今年|の|売上|は||減った", "今年|の|利益|は|また|減った"),
+        ("彼|は、|まあ、|来た", "彼|は、||来た"),
+        ("今日|は|iPhone|を", "今日|は|iPad|を"),
+        # And if they do not say it, several words share a part
+        ("con |mi tío |y", "con |ella o su hija |y"),
+        ("voy |a ver |si", "voy |haber |si"),
+        ("Hola", ""),
+    ],
+)
+def test_finds_the_words_in_a_text_that_has_been_corrected(
+    words: str, text: str
+) -> None:
+    """The bars separate the words, and the part of the text of each one."""
+    pairs = zip(words.split("|"), text.split("|"), strict=True)
+    expected = [(a.split(), b.strip()) for a, b in pairs if a and b]
+    said, written = words.replace("|", " ").split(), text.replace("|", "")
+
+    found = [(said[those], written[part]) for those, part in find_words(said, written)]
+
+    assert found == expected
+
+
+def test_a_long_phrase_without_spaces_keeps_its_words() -> None:
+    # Each letter is in many words
+    letters = str.maketrans("0123456789", "あいうえおかきくけこ")
+    words = [f"{number:03}".translate(letters) for number in range(100)]
+    corrected = [*words[:50], "ほか", *words[51:]]
+    text = "".join(corrected)
+
+    found = [(words[those], text[part]) for those, part in find_words(words, text)]
+
+    assert found == [([a], b) for a, b in zip(words, corrected, strict=True)]
+
+
+def test_a_long_phrase_keeps_a_word_that_is_everywhere() -> None:
+    words = " de ".join(map(str, range(120))).split()
+    corrected = [*words[:100], "otros dos", "de", "nada", *words[103:]]
+    text = " ".join(corrected)
+
+    found = [(words[those], text[part]) for those, part in find_words(words, text)]
+
+    assert found == [([a], b) for a, b in zip(words, corrected, strict=True)]
+
+
+@given(st.data())
+def test_correcting_a_word_does_not_move_the_others(data: st.DataObject) -> None:
+    # Many are the same, as in "no, no, no", and the lower case of İ takes two letters
+    texts = st.from_regex("[noİ]{1,3},?", fullmatch=True)
+    words = data.draw(st.lists(texts, min_size=2, max_size=20))
+    corrected = words.copy()
+    corrected[data.draw(st.integers(0, len(words) - 1))] = data.draw(texts)
+    text = " ".join(corrected)
+
+    found = [(words[those], text[part]) for those, part in find_words(words, text)]
+
+    assert found == [([a], b) for a, b in zip(words, corrected, strict=True)]
+
+
+# The place of a word, whether it stays, and how many are written after it
+corrections = st.dictionaries(
+    st.integers(0, 19), st.tuples(st.booleans(), st.integers(0, 2)), max_size=6
+)
+
+
+@given(corrections)
+def test_no_correction_moves_the_words_that_stay(
+    corrections: dict[int, tuple[bool, int]],
+) -> None:
+    words = [f"{number:03}" for number in range(20)]
+    others = (f"{number:03}" for number in count(20))
+    written: list[str] = []
+    stay: list[str] = []
+    for place, word in enumerate(words):
+        stays, added = corrections.get(place, (True, 0))
+        if stays:
+            stay.append(word)
+            written.append(word)
+        written += islice(others, added)
+    text = " ".join(written)
+    said = [f" {word}" for word in words]  # as some engines give them
+
+    found = [(words[those], text[part]) for those, part in find_words(said, text)]
+
+    assert [pair for pair in found if pair[1] in stay] == [([w], w) for w in stay]

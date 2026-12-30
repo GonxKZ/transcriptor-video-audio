@@ -257,16 +257,17 @@ def test_a_language_without_spaces_is_cut_between_two_words(format: str) -> None
     assert subtitle.shown == "私は毎朝六時に起きて\n公園を散歩してから会社に行きます"
 
 
+SPEECH = said(
+    ("And so my fellow Americans,", 0.3, 2.1),
+    ("ask not", 3.3, 4.3),
+    ("what your country can do for you,", 5.4, 7.6),
+    ("ask what you can do for your country.", 8.2, 10.5),
+)
+
+
 @both_formats
 def test_cuts_a_long_phrase_at_its_commas_and_follows_the_voice(format: str) -> None:
-    phrase = said(
-        ("And so my fellow Americans,", 0.3, 2.1),
-        ("ask not", 3.3, 4.3),
-        ("what your country can do for you,", 5.4, 7.6),
-        ("ask what you can do for your country.", 8.2, 10.5),
-    )
-
-    assert [(s.start, s.end, s.shown) for s in play(format, phrase)] == [
+    assert [(s.start, s.end, s.shown) for s in play(format, SPEECH)] == [
         (300, 2100, "And so my fellow Americans,"),
         (3300, 7600, "ask not what your country can do for you,"),
         (8200, 10500, "ask what you can do for your country."),
@@ -274,15 +275,42 @@ def test_cuts_a_long_phrase_at_its_commas_and_follows_the_voice(format: str) -> 
 
 
 @both_formats
-def test_cuts_where_the_voice_stops_for_long(format: str) -> None:
+@pytest.mark.parametrize("place", range(22))
+def test_correcting_a_word_does_not_move_the_subtitles(format: str, place: int) -> None:
+    words = SPEECH.text.split()
+    words[place] = re.sub(r"\w", "x", words[place])
+
+    subtitles = play(format, replace(SPEECH, text=" ".join(words)))
+
+    times = [(s.start, s.end) for s in subtitles]
+    assert times == [(300, 2100), (3300, 7600), (8200, 10500)]
+    assert " ".join(s.shown for s in subtitles).split() == words
+
+
+@both_formats
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("Creció un 25%", "y vendimos 1500 unidades."),
+        # As the user corrects it, with more words than there were and with fewer
+        ("Creció un 25 %.", "Y vendimos 1500 unidades."),
+        ("Creció mucho,", "y vendimos 1500 unidades."),
+        ("Creció un 25%", "salieron 1500 unidades."),
+    ],
+)
+def test_cuts_where_the_voice_stops_for_long(
+    format: str, before: str, after: str
+) -> None:
     # Whisper gives a single phrase, with the silence inside
     phrase = said(
         ("Creció un 25%", 13.31, 15.29), ("y vendimos 1500 unidades.", 20.54, 23.08)
     )
 
-    assert [(s.start, s.end, s.shown) for s in play(format, phrase)] == [
-        (13310, 15290, "Creció un 25%"),
-        (20540, 23080, "y vendimos 1500 unidades."),
+    subtitles = play(format, replace(phrase, text=f"{before} {after}"))
+
+    assert [(s.start, s.end, s.shown) for s in subtitles] == [
+        (13310, 15290, before),
+        (20540, 23080, after),
     ]
 
 
@@ -422,13 +450,15 @@ letters = st.characters(codec="utf-8") | st.sampled_from(" \n<>&-.,{}\\日")
 
 @st.composite
 def phrases(draw: st.DrawFn) -> Segment:
-    """Any text, cut in words anywhere, that sound at any time."""
+    """Any text, cut in words anywhere, that sound at any time. Then, a correction."""
     text = draw(st.text(letters, max_size=300))
-    cuts = draw(st.lists(st.integers(0, len(text)), max_size=20).map(sorted))
+    places = st.integers(0, len(text))
     words: list[Word] = []
-    for first, last in pairwise(cuts):
+    for first, last in pairwise(draw(st.lists(places, max_size=20).map(sorted))):
         start, end = draw(intervals)
         words.append(Word(text[first:last], start, end))
+    first, last = draw(st.tuples(places, places).map(sorted))
+    text = text[:first] + draw(st.text(letters, max_size=20)) + text[last:]
     start, end = draw(intervals)
     speaker = draw(st.sampled_from([None, "Ana", LONG_NAME]))
     return Segment(start, end, text, tuple(words), speaker)
