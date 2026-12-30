@@ -151,11 +151,24 @@ def test_a_spike_shows_in_the_column_of_its_moment(spike: int, columns: int) -> 
     np.testing.assert_array_equal(lowest, -highest)
 
 
-def test_a_column_narrower_than_a_stretch_repeats_it() -> None:
+@pytest.mark.parametrize(
+    ("edges", "levels"),
+    [
+        ([1, 1.5, 2, 2.5, 3], [2, 2, 3, 3]),
+        # The view ends before the recording
+        ([0, 1, 2], [1, 2]),
+        # Rounding a position may leave a column just out of it
+        ([-0.5, 0], [1]),
+        ([4, 4.5], [4]),
+    ],
+)
+def test_a_column_tells_only_the_stretches_that_it_touches(
+    edges: list[float], levels: list[float]
+) -> None:
     level = np.array([1, 2, 3, 4], dtype=np.float32)
     peaks = Peaks(lowest=-level, highest=level, stretch=1, duration=4)
 
-    lowest, highest = peaks.between(np.array([1, 1.5, 2, 2.5, 3]))
+    lowest, highest = peaks.between(np.array(edges))
 
-    assert highest.tolist() == [2, 2, 3, 3]
-    assert lowest.tolist() == [-2, -2, -3, -3]
+    assert highest.tolist() == levels
+    assert (-lowest).tolist() == levels
