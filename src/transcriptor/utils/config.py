@@ -127,17 +127,7 @@ class ConfigManager:
 
     def load_settings(self) -> None:
         """Read the file. If it makes no sense, it stays there until the next save."""
-        try:
-            data = _read(self.config_path)
-        except FileNotFoundError:
-            return
-        except (OSError, ValueError) as error:
-            report(
-                f"The settings in {self.config_path} cannot be read, so Transcriptor "
-                "starts with the factory ones.",
-                error,
-            )
-            return
+        data = _read(self.config_path)
         self.settings = AppSettings.from_dict(data)
         if data.get("hf_token"):
             report(
@@ -177,7 +167,33 @@ class ConfigManager:
         return True
 
 
+def copy_settings(source: Path) -> None:
+    """Begin with the settings of a folder where the program cannot write.
+
+    Without the token of an old file. ConfigManager would promise that it will be gone
+    from there, and it would only be gone from the copy.
+    """
+    config = ConfigManager()
+    config.settings = AppSettings.from_dict(_read(source))
+    config.save_settings()
+
+
 def _read(path: Path) -> dict[str, Any]:
+    """Return what the file has, or nothing if it is not there or makes no sense."""
+    try:
+        return _parse(path)
+    except (FileNotFoundError, NotADirectoryError):
+        pass
+    except (OSError, ValueError) as error:
+        report(
+            f"The settings in {path} cannot be read, so Transcriptor starts with the "
+            "factory ones.",
+            error,
+        )
+    return {}
+
+
+def _parse(path: Path) -> dict[str, Any]:
     try:
         # Some editors of Windows begin the file with a mark, which "utf-8" rejects
         data = json.loads(path.read_text("utf-8-sig"))

@@ -1,6 +1,7 @@
 """Starting the application from the command line."""
 
 import json
+import os
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -24,11 +25,14 @@ from PySide6.QtWidgets import QApplication, QDialog, QLabel, QMainWindow
 wait_for_the_user, wait_for_the_answer = QApplication.exec, QDialog.exec
 notes = []
 
+def note(text):
+    notes.append(text)
+    with open(sys.argv[1], "a", encoding="utf-8") as file:
+        print(json.dumps(text), file=file)
+
 def answer(dialog):
     texts = [label.text() for label in dialog.findChildren(QLabel)]
-    notes.append("\\n".join(filter(None, texts)))
-    with open(sys.argv[1], "a", encoding="utf-8") as file:
-        print(json.dumps(notes[-1]), file=file)
+    note("\\n".join(filter(None, texts)))
     QTimer.singleShot(0, dialog.close)
     return wait_for_the_answer(dialog)
 
@@ -228,6 +232,39 @@ def test_works_in_a_temporary_folder_when_it_cannot_write_in_its_own(
     [note] = [note for note in person.notes if "cannot write" in note]
     assert str(impossible) in note
     assert list(temporary.glob("transcriptor-*")) == []
+
+
+def test_the_temporary_folder_has_the_settings_but_not_the_token(
+    person: Person, data: Path
+) -> None:
+    """The real file keeps it, so nobody is told that it will be gone from there."""
+    data.mkdir()
+    settings = {"language": "es", "hf_token": OLD_TOKEN}
+    (data / "settings.json").write_text(json.dumps(settings))
+    data.chmod(0o555)
+    if os.access(data, os.W_OK):  # On Windows, and for the root of Linux
+        pytest.skip("this user can write in any folder")
+    window_that_reads_them = """
+from types import SimpleNamespace
+from transcriptor.utils.config import ConfigManager
+from transcriptor.utils.paths import settings_file
+
+class Window(QMainWindow):
+    def __init__(self):
+        super().__init__()
+        note(ConfigManager().settings.language)
+        note(settings_file().read_text("utf-8"))
+
+sys.modules["transcriptor.ui.main_window"] = SimpleNamespace(MainWindow=Window)
+"""
+
+    assert person.run(window_that_reads_them) == 0
+
+    language, copy, notice = person.notes
+    assert language == "es"
+    assert OLD_TOKEN not in copy
+    assert f"cannot write in {data}" in notice
+    assert OLD_TOKEN in (data / "settings.json").read_text("utf-8")
 
 
 def test_opens_even_without_room_for_a_temporary_folder(

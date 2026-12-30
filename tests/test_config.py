@@ -12,7 +12,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from transcriptor.utils import config, logs
-from transcriptor.utils.config import AppSettings, ConfigManager
+from transcriptor.utils.config import AppSettings, ConfigManager, copy_settings
 from transcriptor.utils.paths import settings_file
 
 FACTORY = {
@@ -162,6 +162,35 @@ def test_the_token_of_an_old_file_is_told_once_and_leaves_it_when_it_is_saved() 
         assert file.is_dir() or TOKEN not in file.read_text("utf-8")
 
 
+def test_the_settings_go_to_another_folder_without_the_token(tmp_path: Path) -> None:
+    """Nobody is told about it: it would be to say that it will leave the copy."""
+    source = tmp_path / "settings.json"
+    source.write_text(json.dumps(FIRST_FILE | {"hf_token": TOKEN, "language": "es"}))
+    told: list[str] = []
+
+    with logs.recording(lambda message, _details, _closed: told.append(message)):
+        copy_settings(source)
+
+        assert asdict(ConfigManager().settings) == FACTORY | {"language": "es"}
+    assert told == []
+    assert TOKEN not in settings_file().read_text("utf-8")
+    assert TOKEN in source.read_text("utf-8")
+
+
+def test_a_file_that_cannot_be_copied_is_called_by_its_name(tmp_path: Path) -> None:
+    """The folder of the copy will not be there when somebody goes and looks."""
+    source = tmp_path / "settings.json"
+    source.write_text("{")
+    told: list[str] = []
+
+    with logs.recording(lambda message, _details, _closed: told.append(message)):
+        copy_settings(source)
+
+        assert asdict(ConfigManager().settings) == FACTORY
+    [message] = told
+    assert f"The settings in {source} cannot be read" in message
+
+
 @pytest.mark.parametrize(
     "content",
     [b"", b"{", b"[]", b"null", b'"text"', b"\xff\x00", b"[" * 100_000, b"9" * 5000],
@@ -197,7 +226,7 @@ def test_the_languages_are_the_ones_of_the_engine() -> None:
 
 
 def test_without_a_place_to_write_the_defaults_are_used(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     (tmp_path / "file").touch()
     monkeypatch.setenv("TRANSCRIPTOR_HOME", str(tmp_path / "file" / "data"))
@@ -205,6 +234,7 @@ def test_without_a_place_to_write_the_defaults_are_used(
     config = ConfigManager()
 
     assert config.settings.theme == "auto"
+    assert caplog.text == ""  # There is no file, so nobody has to know that it is bad
     assert not config.save_settings()
 
 
