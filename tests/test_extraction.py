@@ -1,5 +1,6 @@
 """Turning any audio or video file into the WAV that the engine reads."""
 
+import gc
 import json
 import re
 import struct
@@ -10,6 +11,7 @@ import av
 import av.filter
 import numpy as np
 import pytest
+from av.filter import Graph
 
 from transcriptor.audio.extraction import MEDIA_EXTENSIONS, extract_audio
 
@@ -182,6 +184,17 @@ def test_the_clock_of_a_broadcast_can_change(
     assert find(falling_whistle(), read(target)) == pytest.approx(2.1, abs=0.1)
 
 
+def test_a_broadcast_whose_sound_starts_late_keeps_the_delay(
+    tmp_path: Path, target: Path
+) -> None:
+    """More than ten seconds are another clock in the middle, but not at the start."""
+    source = write(tmp_path / "late.ts", Track([(12, whistle())], "aac"), video=14)
+
+    extract_audio(source, target)
+
+    assert find(whistle(), read(target)) == pytest.approx(12, abs=0.1)
+
+
 @pytest.mark.parametrize("normalize", [False, True])
 @pytest.mark.parametrize("seconds", [0, 0.05])
 def test_a_recording_with_almost_nothing_is_not_a_failure(
@@ -197,15 +210,12 @@ def test_a_recording_with_almost_nothing_is_not_a_failure(
     assert audio.warnings == ()
 
 
-def test_the_cover_of_a_song_can_be_bigger_than_the_song(
+def test_a_song_that_has_lost_its_beginning_is_still_read(
     tmp_path: Path, target: Path
 ) -> None:
+    """A download that stopped can leave zeros where something is missing."""
     source = tmp_path / "song.mp3"
-    picture = b"\0image/jpeg\0\x03\0" + bytes(2_000_000)
-    tag = b"APIC" + struct.pack(">IH", len(picture), 0) + picture
-    size = bytes(len(tag) >> shift & 127 for shift in (21, 14, 7, 0))
-    song = (FOLDER / "whistle.mp3").read_bytes()
-    source.write_bytes(b"ID3\x03\0\0" + size + tag + song)
+    source.write_bytes(bytes(1_000_000) + (FOLDER / "whistle.mp3").read_bytes())
 
     extract_audio(source, target)
 
@@ -340,6 +350,19 @@ def loudness(path: Path) -> float:
             "I=-16:TP=-1.5:LRA=11:print_format=json", file.streams.audio[0]
         )
     return float(json.loads(measured)["input_i"])
+
+
+def test_nothing_of_a_normalization_stays_in_memory(target: Path) -> None:
+    """It takes 27 MB. The garbage collector is off in the tests, so it cannot help."""
+
+    def graphs() -> int:
+        return sum(type(thing) is Graph for thing in gc.get_objects())
+
+    before = graphs()
+
+    extract_audio(FOLDER / "whistle.wav", target, normalize=True)
+
+    assert graphs() == before
 
 
 @pytest.mark.parametrize("normalize", [True, False])

@@ -22,7 +22,7 @@ La ventana ofrece abrir trece extensiones. De cada una hay [una muestra](../test
 | `.aac` | AAC | No se nota |
 | `.ogg` | Vorbis | No se nota |
 
-El programa avisa si el audio se queda más de un segundo corto respecto a lo que declara el archivo. Un MKV, un WebM, un AVI y un FLV solo dicen cuánto duran enteros, así que también avisa si el sonido acaba antes que la imagen. Un AAC suelto y un Ogg no declaran nada. Un MP3 lo dice en una cabecera, llamada Xing o Info, que FFmpeg y LAME escriben de fábrica y otros programas no. A uno cortado que no la tenga no se le nota nada: se transcribe hasta donde llega y parece completo.
+El programa avisa si el audio se queda más de un segundo corto respecto a lo que declara el archivo. Un MKV, un WebM, un AVI y un FLV solo dicen cuánto duran enteros, así que también avisa si el sonido acaba antes que la imagen. Un AAC suelto y un Ogg no declaran nada. Un MP3 lo dice en una cabecera, llamada Xing o Info, que FFmpeg y LAME escriben de fábrica y otros programas no. A uno cortado que no la tenga no se le nota nada: se transcribe hasta donde llega y parece completo. Tampoco si lo que falta es el principio, porque la cabecera se ha ido con él.
 
 El MP4 guarda al final, salvo que se le pida otra cosa, el índice que dice dónde está cada trozo. Por eso una grabación que se interrumpió no se puede abrir, aunque el sonido esté dentro.
 
@@ -36,7 +36,7 @@ El MP4 guarda al final, salvo que se le pida otra cosa, el índice que dice dón
 
 ## Qué hace con el sonido
 
-- **Conserva el segundo de cada cosa.** Si el audio empieza más tarde que la imagen, o se interrumpe, pone silencio en el hueco. Sin él, los subtítulos se adelantarían.
+- **Conserva el segundo de cada cosa.** Si el audio empieza más tarde que la imagen, o se interrumpe, pone silencio en el hueco. Sin él, los subtítulos se adelantarían. En un Ogg, un salto de más de diez segundos no cuenta como hueco: suele ser otra grabación, pegada detrás con su propio reloj.
 - **Elige una pista.** Con varias usa la que el archivo marca como predeterminada o, si no marca ninguna, la primera. Avisa de cuál ha sido.
 - **Oye todos los micrófonos.** Si una grabación tiene más de dos canales y no dice dónde estaba cada uno, hace la media. FFmpeg supondría una sala de cine y dejaría alguno fuera. De un vídeo de 360 grados usa el canal que oye todo alrededor y, si lo hay, a quien lo narra.
 - **Deja en silencio lo que está dañado** y avisa de cuántos segundos son.

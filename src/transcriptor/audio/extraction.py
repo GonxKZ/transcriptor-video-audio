@@ -4,6 +4,7 @@ PyAV carries the libraries of FFmpeg inside, so nobody has to install the progra
 """
 
 import errno
+import gc
 import os
 import re
 import stat
@@ -140,8 +141,8 @@ class _Reader:
         self._cancelled = cancelled
         self._stopped = False
         self._error: OSError | None = None
-        # An MP3 with a big cover is only known by its extension. With others, such as
-        # .txt, FFmpeg would see pictures in any text
+        # An MP3 that has lost its beginning is only known by its extension. With
+        # others, such as .txt, FFmpeg would see pictures in any text
         self.name = f"source{extension if extension in MEDIA_EXTENSIONS else ''}"
         self.size = os.fstat(file.fileno()).st_size
         self.start = self.read(1024)
@@ -313,18 +314,25 @@ def _filter(
     graph = Graph()
     entrance = graph.add_abuffer(
         sample_rate=first.sample_rate,
-        format=first.format.name,
-        layout=first.layout.name,
+        format=first.format,
+        layout=first.layout,
         time_base=first.time_base,
     )
     filters = [graph.add(name, arguments) for name, arguments in steps]
     graph.link_nodes(entrance, *filters, graph.add("abuffersink")).configure()
-    for frame in chain([first], frames, [None]):
-        graph.push(frame)
-        # This is how it says that it needs more, or that there is nothing left
-        with suppress(BlockingIOError, EOFError):
-            while True:
-                yield cast(AudioFrame, graph.pull())
+    try:
+        for frame in chain([first], frames, [None]):
+            graph.push(frame)
+            # This is how it says that it needs more, or that there is nothing left
+            with suppress(BlockingIOError, EOFError):
+                while True:
+                    yield cast(AudioFrame, graph.pull())
+    finally:
+        # The graph and its filters hold each other, so their memory, 27 MB when it
+        # normalizes, would wait for the garbage collector. PyAV 19.2 solves it
+        for links in gc.get_referents(graph):
+            if isinstance(links, dict | list):
+                links.clear()
 
 
 def _place(
@@ -346,7 +354,7 @@ def _place(
             hole = round((time - origin) * RATE) - position
             # Where two recordings have been joined, the clock goes back or, in some
             # formats, anywhere. The ffmpeg program also allows them ten seconds
-            if time < previous or (jumps and hole > 10 * RATE):
+            if time < previous or (jumps and position and hole > 10 * RATE):
                 origin += hole / RATE
                 hole = 0
             previous = time

@@ -2,6 +2,7 @@
 
 import errno
 import io
+import itertools
 import socket
 import subprocess
 import sys
@@ -354,6 +355,21 @@ def test_cancelling_an_hour_half_way_is_immediate(one_hour: Path, target: Path) 
     assert time.monotonic() - asked[0] < 1
     assert progress[-1] < 0.6
     assert list(target.parent.iterdir()) == []
+
+
+def test_cancelling_also_works_where_there_is_no_sound(
+    tmp_path: Path, target: Path
+) -> None:
+    """A film can have sound only at the beginning, and the rest takes long to read."""
+    source = write(tmp_path / "film.ts", Track([(0, whistle())], "aac"))
+    nothing = b"\x47\x1f\xff\x10" + b"\xff" * 184
+    source.write_bytes(source.read_bytes() + nothing * 40_000)
+    asked = itertools.count()
+
+    with pytest.raises(ExtractionCancelled):
+        extract_audio(source, target, cancelled=lambda: next(asked) == 100)
+
+    assert list(target.parent.glob("*")) == []
 
 
 @on_linux
