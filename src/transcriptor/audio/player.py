@@ -116,8 +116,10 @@ class AudioPlayer(QObject):
 
     def _plan_the_end(self, position: int) -> None:
         end = self._range_end
-        # The end of the recording comes by itself
-        if end is None or end >= self.duration or not self._is_playing():
+        if end is None or not self._is_playing():
+            return
+        # What is left of the recording is already on its way, and it ends by itself
+        if end > self.duration - SOUND_ON_ITS_WAY:
             return
         left = (end - position) / self._player.playbackRate()
         # The positions come up to a tenth of a second late, some more than others. The

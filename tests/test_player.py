@@ -197,7 +197,7 @@ def test_what_plays_as_soon_as_a_range_ends_is_not_cut(
     assert 1000 not in positions
 
 
-@pytest.mark.parametrize("end", [6, 60])
+@pytest.mark.parametrize("end", [5.97, 6, 60])
 def test_after_the_last_range_the_recording_plays_again_from_the_beginning(
     qtbot: QtBot,
     player: AudioPlayer,
@@ -214,22 +214,6 @@ def test_after_the_last_range_the_recording_plays_again_from_the_beginning(
     player.play()
 
     qtbot.waitUntil(lambda: 0 < positions[-1] < 1000)
-
-
-def test_a_range_that_ends_next_to_the_end_of_the_recording_ends_once(
-    qtbot: QtBot, player: AudioPlayer, recording: str
-) -> None:
-    states: list[QMediaPlayer.PlaybackState] = []
-    player.state_changed.connect(states.append)
-    player.load(recording)
-
-    # Which of the two ends comes first is a matter of luck
-    for _ in range(3):
-        states.clear()
-        player.play_range(5.7, 5.99)
-        qtbot.waitUntil(lambda: len(states) == 2)
-        qtbot.wait(200)
-        assert states in ([PLAYING, PAUSED], [PLAYING, STOPPED])
 
 
 @pytest.mark.parametrize("take_over", TAKE_OVER.values(), ids=TAKE_OVER.keys())
