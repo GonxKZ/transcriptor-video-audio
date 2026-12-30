@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QFormLayout,
     QLabel,
+    QMenu,
     QPushButton,
     QWidget,
 )
@@ -27,7 +28,7 @@ from transcriptor.utils.config import AppSettings, ConfigManager
 from transcriptor.utils.paths import settings_file
 
 if TYPE_CHECKING:
-    # It brings the engines, and only the last test needs them
+    # It brings the engines, and only the last two tests need them
     from transcriptor.ui.main_window import MainWindow
 
 # Something else than what comes from the factory, for everything that is shown
@@ -53,6 +54,7 @@ PIPELINE = {
     "use_diarization",
 }
 WINDOW = {"theme", "show_guided_tours"}
+GUIDE = Path(__file__).parents[1] / "docs" / "ajustes.md"
 
 
 @pytest.fixture
@@ -225,7 +227,7 @@ def test_every_control_has_its_label(dialog: SettingsDialog) -> None:
 
 
 def test_the_guide_calls_each_setting_as_the_dialog(dialog: SettingsDialog) -> None:
-    guide = (Path(__file__).parents[1] / "docs" / "ajustes.md").read_text("utf-8")
+    guide = GUIDE.read_text("utf-8")
 
     for name, control in controls(dialog).items():
         assert f"| `{name}` | {control.accessibleName()} |" in guide
@@ -236,14 +238,20 @@ def test_takes_its_colors_from_the_theme(dialog: SettingsDialog) -> None:
     assert dialog.styleSheet() == ""
 
 
-def test_the_menu_of_the_window_opens_it_and_saves(
-    window: "MainWindow", qtbot: QtBot
-) -> None:
+def entry(window: "MainWindow", text: str) -> QAction:
+    """Find an entry of the menus by what it says."""
     [action] = [
         action
         for action in window.findChildren(QAction)
-        if action.text().replace("&", "") == "Settings..."
+        if action.text().replace("&", "") == text
     ]
+    return action
+
+
+def test_the_menu_of_the_window_opens_it_and_saves(
+    window: "MainWindow", qtbot: QtBot
+) -> None:
+    action = entry(window, "Settings...")
 
     def change(dialog: QDialog) -> None:
         assert isinstance(dialog, SettingsDialog)
@@ -264,3 +272,22 @@ def test_the_menu_of_the_window_opens_it_and_saves(
     with_the_dialog(regret)
     action.trigger()
     assert settings_file().read_bytes() == saved
+
+
+def test_the_theme_of_the_menu_saves_the_rest_too_and_the_texts_say_so(
+    request: pytest.FixtureRequest, caplog: pytest.LogCaptureFixture
+) -> None:
+    """An old token leaves the file there, so whoever uses it has to copy it before."""
+    settings_file().parent.mkdir(parents=True)
+    settings_file().write_text('{"hf_token": "an old one", "language": "es"}')
+    window: MainWindow = request.getfixturevalue("window")
+
+    theme = entry(window, "Light theme")
+    theme.trigger()
+
+    saved = json.loads(settings_file().read_text("utf-8"))
+    assert saved == asdict(AppSettings()) | {"language": "es", "theme": "light"}
+    assert "for example when you choose a theme" in caplog.text
+    [menu] = [each for each in theme.associatedObjects() if isinstance(each, QMenu)]
+    place = f"al elegir el tema en «{menu.title().replace('&', '')}»"
+    assert place in GUIDE.read_text("utf-8")

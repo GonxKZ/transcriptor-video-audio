@@ -135,7 +135,8 @@ class ConfigManager:
                 "does not keep it there any more: it takes the one that the command "
                 '"hf auth login" saves, or the one in the HF_TOKEN variable.\n\n'
                 "To go on using this one, copy it from the file to that command. It "
-                "will be gone from the file the next time you accept Edit > Settings..."
+                "will be gone from the file as soon as the settings are saved again, "
+                "for example when you choose a theme."
             )
 
     def save_settings(self) -> bool:

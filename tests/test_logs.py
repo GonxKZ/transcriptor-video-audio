@@ -7,7 +7,9 @@ import sys
 import threading
 import time
 from collections.abc import Callable, Iterator
+from functools import partial
 from importlib.metadata import version
+from itertools import product
 from pathlib import Path
 from typing import NamedTuple
 
@@ -195,6 +197,41 @@ def test_the_log_has_each_one_of_the_first_times(told: Told) -> None:
     assert names == [str(number) for number in [*range(10), 99, 999]]
 
 
+def test_the_first_times_are_written_again_after_each_dialog(
+    told: Told, clock: Clock
+) -> None:
+    for number in range(40):
+        in_this_thread(lambda number=number: fail(f"{number}.mp4"))
+        if number % 20 == 19:  # Somebody closes the dialog, and it goes on later
+            told[-1].close()
+            clock.seconds += 5
+
+    names = re.findall(r"KeyError: '(\d+)\.mp4'", written())
+    assert names == [str(number) for number in [*range(10), *range(20, 30)]]
+
+
+def test_the_type_and_every_line_tell_an_error_from_the_rest(told: Told) -> None:
+    """One that is taken for another waits behind its dialog, and nobody knows of it."""
+
+    def fail_in_one_of_two_lines(kind: type[Exception], first: bool) -> None:
+        if first:
+            raise kind("lost")
+        raise kind("lost")
+
+    def go_one_way(kind: type[Exception], first: bool) -> None:
+        fail_in_one_of_two_lines(kind, first)
+
+    def go_another_way(kind: type[Exception], first: bool) -> None:
+        fail_in_one_of_two_lines(kind, first)
+
+    ways = [go_one_way, go_another_way]
+    different = list(product(ways, [KeyError, OSError], [True, False]))
+    for way, kind, first in different:
+        in_this_thread(partial(way, kind, first))
+
+    assert len(told) == len(different)
+
+
 def test_who_tries_again_is_told_again(told: Told, clock: Clock) -> None:
     """Every half a minute, or as soon as they close the dialog and move the mouse."""
     for number, wait in enumerate([30.0] * 10 + [1.5] * 10):
@@ -214,8 +251,9 @@ def test_a_window_that_cannot_paint_itself_is_told_once(
 ) -> None:
     """It tries again when the dialog in front of it closes, and does not stop there."""
     in_this_thread(fail)
-    clock.seconds += 5
-    in_this_thread(fail)  # Somebody has moved the dialog
+    for _ in range(3):
+        clock.seconds += 5
+        in_this_thread(fail)  # Somebody has moved the dialog
     clock.seconds += 5
     told[0].close()
     for _ in range(200):
@@ -252,6 +290,26 @@ def test_the_same_error_in_many_threads_is_told_once(told: Told, clock: Clock) -
 
     assert len(told) == 1
     assert written().count("KeyError: 'lost'") == 8
+
+
+def test_an_error_in_the_middle_of_another_does_not_block_the_program(
+    told: Told, clock: Clock
+) -> None:
+    """Python can destroy an object of Qt at any time, and what that calls can fail."""
+
+    class InterruptedTime(float):
+        def __sub__(self, other: float) -> float:
+            clock.seconds = 0.0  # Only once
+            in_this_thread(lambda: 1 / 0)
+            return float(self) - other
+
+    clock.seconds = InterruptedTime()
+    thread = threading.Thread(target=in_this_thread, args=[fail], daemon=True)
+    thread.start()
+    thread.join(timeout=10)
+
+    assert not thread.is_alive()
+    assert len(told) == 2
 
 
 def test_two_errors_without_a_line_of_python_are_two_errors(told: Told) -> None:

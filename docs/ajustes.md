@@ -1,6 +1,6 @@
 # Los ajustes, el token y el registro
 
-Los ajustes se cambian en «Edit > Settings…» y se guardan en `settings.json`, dentro de la carpeta de datos: `.transcriptor` en la de tu usuario, o la que diga la variable `TRANSCRIPTOR_HOME`. El archivo aparece la primera vez que guardas un cambio. Con los valores de fábrica sería este:
+Los ajustes se cambian en «Edit > Settings…», y el tema también en el menú «View». Se guardan en `settings.json`, dentro de la carpeta de datos: `.transcriptor` en la de tu usuario, o la que diga la variable `TRANSCRIPTOR_HOME`. El archivo aparece la primera vez que guardas un cambio. Con los valores de fábrica sería este:
 
 ```json
 {
@@ -37,7 +37,7 @@ El cantonés (`"yue"`) solo lo entiende `large-v3`.
 
 `version` es el formato del archivo, y no hay que tocarlo. Los primeros archivos no lo llevan, y cuatro de sus valores venían de fábrica sin que nadie los eligiera: el modelo `large-v3`, la tarjeta gráfica, el volumen igualado y el segundo modelo para las palabras. Al leer uno de esos archivos, el programa cambia los cuatro por los de ahora y conserva lo demás.
 
-También puedes escribir en el archivo con el programa cerrado. Si pones un valor que no se admite o un nombre que no existe, el programa lo ignora, lo apunta en el registro y sigue con el resto. Si no entiende el archivo, usa los valores de fábrica y te avisa, pero no lo toca hasta que vuelvas a aceptar el diálogo. Si `settings.json` es un enlace a otro archivo, el que cambia es ese otro.
+También puedes escribir en el archivo con el programa cerrado. Si pones un valor que no se admite o un nombre que no existe, el programa lo ignora, lo apunta en el registro y sigue con el resto. Si no entiende el archivo, usa los valores de fábrica y te avisa, pero no lo toca hasta que los ajustes se guarden otra vez, al aceptar el diálogo o al elegir el tema en «View». Entonces lo escribe entero de nuevo y se pierde lo que habías puesto: corrígelo antes, con el programa cerrado. Si `settings.json` es un enlace a otro archivo, el que cambia es ese otro.
 
 ## El token de Hugging Face
 
@@ -46,7 +46,7 @@ Distinguir a quien habla necesita un modelo de pyannote.audio, y Hugging Face so
 1. La variable de entorno `HF_TOKEN`.
 2. El que guarda la orden `uv run hf auth login`, que te lo pide. Queda sin cifrar en la carpeta de Hugging Face de tu usuario, y sirve también para las demás herramientas que descargan de allí.
 
-El programa no lo escribe nunca en `settings.json` ni en el registro. Las versiones anteriores sí lo aceptaban en ese archivo. Si el tuyo todavía lo tiene, el programa te lo dice al abrirse y lo quita la próxima vez que aceptes los ajustes.
+El programa no lo escribe nunca en `settings.json` ni en el registro. Las versiones anteriores sí lo aceptaban en ese archivo. Si el tuyo todavía lo tiene, el programa te lo dice al abrirse y lo quita en cuanto los ajustes se guarden otra vez. Cópialo antes si vas a seguir usándolo.
 
 ## El registro
 
