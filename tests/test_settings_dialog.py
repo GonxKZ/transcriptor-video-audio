@@ -4,6 +4,7 @@ import json
 from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 from PySide6.QtCore import Qt, QTimer
@@ -21,10 +22,13 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from transcriptor.ui.main_window import MainWindow
 from transcriptor.ui.settings_dialog import SettingsDialog
 from transcriptor.utils.config import AppSettings, ConfigManager
 from transcriptor.utils.paths import settings_file
+
+if TYPE_CHECKING:
+    # It brings the engines, and only the last test needs them
+    from transcriptor.ui.main_window import MainWindow
 
 # Something else than what comes from the factory, for everything that is shown
 CHOSEN = {
@@ -233,7 +237,7 @@ def test_takes_its_colors_from_the_theme(dialog: SettingsDialog) -> None:
 
 
 def test_the_menu_of_the_window_opens_it_and_saves(
-    window: MainWindow, qtbot: QtBot
+    window: "MainWindow", qtbot: QtBot
 ) -> None:
     [action] = [
         action
