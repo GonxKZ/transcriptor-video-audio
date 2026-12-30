@@ -4,7 +4,7 @@ Este documento sigue un archivo desde que se añade hasta que su texto aparece e
 
 ## Los procesos
 
-![La ventana y dos hilos forman el programa. Cada hilo tiene un proceso hijo: uno repone el audio que falta y el otro extrae el audio y transcribe. Los dos escriben en la carpeta del trabajo](diagramas/procesos.svg)
+![La ventana y dos hilos forman el programa, y los dos hilos le cuentan a la ventana cómo va cada archivo. Cada hilo tiene un proceso hijo: uno repone el audio que falta y el otro extrae el audio y transcribe. En la carpeta del trabajo, los procesos escriben el audio, el hilo del motor guarda las frases y el de recepción las lee](diagramas/procesos.svg)
 
 La ventana no espera nunca. Da órdenes a la tubería (`StreamingPipeline`, en [`pipeline/streaming.py`](../src/transcriptor/pipeline/streaming.py)) y recibe avisos. La tubería tiene dos hilos:
 
@@ -23,7 +23,9 @@ El programa y cada proceso se hablan por un `Pipe`. En un sentido van las tareas
 
 ## Los estados
 
-![Un archivo espera, extrae su audio, transcribe y termina. Mientras transcribe puede pararse y seguir. También puede fallar o cancelarse, y entonces acaba sin texto](diagramas/estados.svg)
+![Un archivo espera su turno, se extrae su audio, se transcribe y termina con su texto. Si resulta que ya estaba hecho, pasa de la espera al final. Mientras espera y mientras se trabaja en él puede pararse, cancelarse o fallar. Una pausa termina siguiendo o cancelando](diagramas/estados.svg)
+
+`running` vale para la extracción y para la transcripción, y la etapa dice cuál de las dos es. Una pausa no deja nada a medias: llega cuando acaba la extracción o la frase en curso.
 
 Cada aviso es un `ProcessingState`, que no cambia una vez creado. Lleva la etapa (`stage`), cómo va (`status`), un mensaje para el usuario, el avance de la etapa (`progress`) y el de todo el archivo (`overall`), que nunca retrocede.
 
@@ -36,7 +38,7 @@ Cada aviso es un `ProcessingState`, que no cambia una vez creado. Lleva la etapa
 | Cualquiera | `failed` | En `error`, qué ha pasado y qué hacer |
 | Cualquiera | `cancelled` | |
 
-Un archivo acaba siempre en uno de los tres últimos. Si no hay voz, acaba bien, con una lista vacía y el mensaje «No speech found».
+Un archivo acaba siempre en uno de los tres últimos. El que ya está hecho cuando se añade va directo a `completed`. Si no hay voz, acaba bien, con una lista vacía y el mensaje «No speech found».
 
 `ProcessingStage` tiene más nombres, como `alignment` o `diarization`, que todavía no usa nadie.
 

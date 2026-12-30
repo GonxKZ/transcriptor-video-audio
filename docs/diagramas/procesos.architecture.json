@@ -1,28 +1,31 @@
 {
   "schema_version": 1,
   "diagram_type": "architecture",
-  "meta": {"title": "Los procesos y lo que se dicen", "quality_profile": "showcase", "viewBox": [1160, 720], "legend": {"mode": "hidden"}},
+  "meta": {"title": "Los procesos y lo que se dicen", "quality_profile": "showcase", "viewBox": [1270, 570], "legend": {"mode": "hidden"}},
   "components": [
-    {"id": "window", "type": "frontend", "label": "Ventana", "sublabel": "da órdenes y escucha", "pos": [90, 210], "size": [190, 64]},
-    {"id": "reception", "type": "backend", "label": "Hilo de recepción", "sublabel": "¿ya está hecho?", "pos": [430, 110], "size": [200, 64]},
-    {"id": "engine", "type": "backend", "label": "Hilo del motor", "sublabel": "un archivo tras otro", "pos": [430, 310], "size": [200, 64]},
-    {"id": "extractor", "type": "cloud", "label": "Proceso de recepción", "sublabel": "repone un audio borrado", "pos": [850, 110], "size": [220, 64]},
-    {"id": "speech", "type": "cloud", "label": "Proceso del motor", "sublabel": "extrae el audio y transcribe", "pos": [850, 310], "size": [220, 64]},
-    {"id": "journal", "type": "database", "label": "job.jsonl", "sublabel": "estado y frases", "pos": [430, 560], "size": [200, 64]},
-    {"id": "wav", "type": "database", "label": "audio.wav", "sublabel": "mono, 16 kHz", "pos": [850, 560], "size": [220, 64]}
+    {"id": "window", "type": "frontend", "label": "Ventana", "sublabel": "da órdenes y escucha", "pos": [60, 272], "size": [170, 64]},
+    {"id": "reception", "type": "backend", "label": "Hilo de recepción", "sublabel": "¿ya está hecho?", "pos": [330, 120], "size": [190, 64]},
+    {"id": "engine", "type": "backend", "label": "Hilo del motor", "sublabel": "un archivo tras otro", "pos": [330, 424], "size": [190, 64]},
+    {"id": "journal", "type": "database", "label": "job.jsonl", "sublabel": "estado y frases", "pos": [684, 224], "size": [170, 64]},
+    {"id": "wav", "type": "database", "label": "audio.wav", "sublabel": "mono, 16 kHz", "pos": [684, 320], "size": [170, 64]},
+    {"id": "extractor", "type": "cloud", "label": "Proceso de recepción", "sublabel": "repone un audio borrado", "pos": [1000, 120], "size": [210, 64]},
+    {"id": "speech", "type": "cloud", "label": "Proceso del motor", "sublabel": "extrae el audio y transcribe", "pos": [1000, 424], "size": [210, 64]}
   ],
   "boundaries": [
-    {"kind": "region", "label": "Programa", "pad": 40, "wraps": ["window", "reception", "engine"]},
-    {"kind": "region", "label": "Procesos hijos", "pad": 40, "wraps": ["extractor", "speech"]},
-    {"kind": "region", "label": "jobs/<huella>", "pad": 40, "wraps": ["journal", "wav"]}
+    {"kind": "region", "label": "Programa", "pad": 44, "wraps": ["window", "reception", "engine"]},
+    {"kind": "region", "label": "jobs/<huella>", "pad": 28, "wraps": ["journal", "wav"]},
+    {"kind": "region", "label": "Procesos hijos", "pad": 44, "wraps": ["extractor", "speech"]}
   ],
   "connections": [
-    {"id": "add", "from": "window", "to": "reception", "label": "archivo", "variant": "emphasis", "fromSide": "top", "toSide": "left"},
-    {"id": "queue", "from": "reception", "to": "engine", "label": "a la cola", "fromSide": "bottom", "toSide": "top", "labelAt": [530, 246]},
-    {"id": "states", "from": "engine", "to": "window", "label": "estados", "variant": "dashed", "fromSide": "left", "toSide": "bottom"},
-    {"id": "extract", "from": "reception", "to": "extractor", "label": "tarea y avisos"},
-    {"id": "transcribe", "from": "engine", "to": "speech", "label": "tarea y avisos"},
-    {"id": "save", "from": "engine", "to": "journal", "label": "guarda cada frase", "fromSide": "bottom", "toSide": "top", "labelAt": [530, 460]},
-    {"id": "sound", "from": "speech", "to": "wav", "label": "escribe y lee", "fromSide": "bottom", "toSide": "top", "labelAt": [960, 460]}
+    {"id": "add", "from": "window", "to": "reception", "label": "archivo", "variant": "emphasis", "fromSide": "right", "toSide": "left", "labelAt": [280, 232]},
+    {"id": "told", "from": "reception", "to": "window", "label": "estados", "variant": "dashed", "fromSide": "top", "toSide": "top", "via": [[425, 96], [145, 96]], "labelAt": [265, 96]},
+    {"id": "queue", "from": "reception", "to": "engine", "label": "a la cola", "fromSide": "bottom", "toSide": "top", "labelAt": [425, 304]},
+    {"id": "states", "from": "engine", "to": "window", "label": "estados", "variant": "dashed", "fromSide": "left", "toSide": "bottom", "labelAt": [240, 456]},
+    {"id": "extract", "from": "reception", "to": "extractor", "label": "tarea y avisos", "fromSide": "right", "toSide": "left", "route": "straight", "labelAt": [769, 152]},
+    {"id": "transcribe", "from": "engine", "to": "speech", "label": "tarea y avisos", "fromSide": "right", "toSide": "left", "route": "straight", "labelAt": [769, 456]},
+    {"id": "look", "from": "reception", "to": "journal", "label": "lee", "fromSide": "right", "toSide": "left", "via": [[602, 152], [602, 256]], "labelAt": [602, 206]},
+    {"id": "save", "from": "engine", "to": "journal", "label": "lee y guarda", "fromSide": "right", "toSide": "left", "via": [[602, 456], [602, 256]], "labelAt": [602, 356]},
+    {"id": "restore", "from": "extractor", "to": "wav", "label": "escribe", "fromSide": "bottom", "toSide": "right", "via": [[1105, 352]], "labelAt": [1105, 268]},
+    {"id": "sound", "from": "speech", "to": "wav", "label": "escribe y lee", "fromSide": "top", "toSide": "right", "via": [[1105, 352]], "labelAt": [1105, 388]}
   ]
 }
