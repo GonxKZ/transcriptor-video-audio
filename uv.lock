@@ -2668,6 +2668,7 @@ dependencies = [
     { name = "pyside6-addons" },
     { name = "pyside6-essentials" },
     { name = "soundfile" },
+    { name = "tqdm" },
 ]
 
 [package.optional-dependencies]
@@ -2725,6 +2726,7 @@ requires-dist = [
     { name = "torch", marker = "extra == 'speakers'", specifier = "==2.8.*", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchaudio", marker = "extra == 'align'", specifier = "==2.8.*", index = "https://download.pytorch.org/whl/cpu" },
     { name = "torchaudio", marker = "extra == 'speakers'", specifier = "==2.8.*", index = "https://download.pytorch.org/whl/cpu" },
+    { name = "tqdm", specifier = ">=4.66.3" },
     { name = "whisperx", marker = "extra == 'align'", specifier = ">=3.8.6,<3.9" },
 ]
 provides-extras = ["align", "speakers", "cuda"]

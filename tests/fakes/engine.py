@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+from tqdm import tqdm
 
 from transcriptor.audio.extraction import ExtractedAudio, ExtractionError
 from transcriptor.transcription import (
@@ -137,6 +138,8 @@ class FakeFactory:
     pace: float = 0.0  # seconds for each sentence
 
     def __call__(self, settings: AppSettings, report: Report) -> Engine:
+        # faster-whisper always makes a progress bar, even if nobody is going to see it
+        tqdm(disable=True)
         model = settings.model_size
         for step in "downloading", "loading":
             report(f"{step.capitalize()} the model {model}", 1.0)

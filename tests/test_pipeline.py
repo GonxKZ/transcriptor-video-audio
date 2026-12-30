@@ -643,12 +643,14 @@ pipeline.stop_workers()
 
 @pytest.fixture
 def program(
-    interrupted: str, tmp_path: Path, diary: Diary, capfd: pytest.CaptureFixture[str]
+    interrupted: str, tmp_path: Path, diary: Diary
 ) -> Iterator[subprocess.Popen[bytes]]:
-    """Another program, in the middle of a file. ``capfd`` has what it writes."""
+    """Another program, in the middle of a file."""
     files = tmp_path / "jobs", diary.path, interrupted, tmp_path / "close"
     with subprocess.Popen(
-        [sys.executable, "-c", PROGRAM, *files], cwd=Path(__file__).parents[1]
+        [sys.executable, "-c", PROGRAM, *files],
+        cwd=Path(__file__).parents[1],
+        stderr=subprocess.PIPE,
     ) as program:
         try:
             wait_until(diary.beat.exists)
@@ -682,20 +684,20 @@ def test_goes_on_from_the_last_sentence_if_somebody_kills_the_program(
     assert pipeline.unfinished() == [interrupted]
     result = pipeline.process_file(interrupted)
     assert texts(result) == ["One.", "Two.", "Three.", "Four."]
-    assert "transcribe in en from 2" in diary.read()
+    assert "transcribe in en from 2 with beam 5" in diary.read()
     assert pipeline.unfinished() == []
 
 
 def test_the_program_closes_well_in_the_middle_of_a_file(
-    program: subprocess.Popen[bytes],
-    tmp_path: Path,
-    diary: Diary,
-    capfd: pytest.CaptureFixture[str],
+    program: subprocess.Popen[bytes], tmp_path: Path, diary: Diary
 ) -> None:
     (tmp_path / "close").touch()
 
-    assert program.wait(60) == 0
-    assert capfd.readouterr().err == ""
+    # Until nobody is left who can write. Python looks for what the processes have left
+    # behind when the program has already ended
+    _, written = program.communicate(timeout=60)
+
+    assert (program.returncode, written.decode()) == (0, "")
     assert has_stopped(diary)
 
 

@@ -33,6 +33,7 @@ dependencies = [
     "PySide6-Addons>=6.8,<7",
     "PySide6-Essentials>=6.8,<7",
     "soundfile>=0.13",
+    "tqdm>=4.66.3",
 ]
 
 [project.optional-dependencies]

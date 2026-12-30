@@ -221,7 +221,12 @@ def create_engine(settings: AppSettings, report: Report) -> Engine:
 
 def serve(connection: Connection, create_engine: EngineFactory) -> None:
     """Do the tasks that arrive, one after another. The process does nothing else."""
+    from tqdm import tqdm
+
     threading.Thread(target=_end_with_the_program, daemon=True).start()
+    # faster-whisper makes progress bars that nobody sees, and they share a lock of the
+    # system. If this process is killed, that lock stays there and Python complains
+    tqdm.set_lock(threading.RLock())  # pyright: ignore[reportUnknownMemberType]
     # Ctrl+C reaches every process of the terminal, and the program answers for this one
     signal.signal(signal.SIGINT, signal.SIG_IGN)
     engine: Engine | None = None
