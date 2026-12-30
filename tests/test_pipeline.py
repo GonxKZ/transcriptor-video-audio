@@ -538,7 +538,7 @@ def test_a_file_that_waits_can_be_cancelled(
 
 
 def test_a_pause_comes_when_the_sentence_ends(
-    open_pipeline: Open, window: Window, record: Record
+    open_pipeline: Open, window: Window, record: Record, diary: Diary
 ) -> None:
     sentences = [f"Sentence {number}." for number in range(20)]
     path = record(*sentences)
@@ -548,9 +548,10 @@ def test_a_pause_comes_when_the_sentence_ends(
 
     pipeline.pause()
     window.wait_for(path, "paused")
-    heard = len(window.states)
+    heard, recognized = len(window.states), diary.last.read_text()
     time.sleep(0.5)
     assert len(window.states) == heard
+    assert diary.last.read_text() == recognized, "The engine goes on by itself"
 
     pipeline.resume()
     assert texts(window.end_of(path).result) == sentences

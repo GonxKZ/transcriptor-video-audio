@@ -59,6 +59,11 @@ class Diary:
         """A file that changes all the time while a process waits."""
         return self.path.with_suffix(".beat")
 
+    @property
+    def last(self) -> Path:
+        """The last sentence that has been recognized, whether it is saved or not."""
+        return self.path.with_suffix(".last")
+
     def wait(self) -> None:
         """Do nothing for ever, but let the test know that the process is alive."""
         while True:
@@ -100,6 +105,7 @@ class FakeEngine:
             if line in {"WAIT", "BREAK", "FAIL"}:
                 self._obey(line)
             else:
+                self.diary.last.write_text(line)
                 yield {
                     "start": float(second),
                     "end": second + 1.0,
