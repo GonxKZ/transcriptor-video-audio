@@ -511,6 +511,31 @@ def test_each_failure_has_its_words_and_the_next_file_goes_on(
             pipeline.process_file(path)
 
 
+NOT_ON_WINDOWS = pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows has no such files"
+)
+
+
+@pytest.mark.parametrize("kind", ["folder", pytest.param("pipe", marks=NOT_ON_WINDOWS)])
+def test_what_is_not_a_file_does_not_stop_the_queue(
+    kind: str, open_pipeline: Open, window: Window, record: Record, tmp_path: Path
+) -> None:
+    path = str(tmp_path / "interview.mp4")
+    if kind == "folder":
+        os.mkdir(path)
+    else:
+        os.mkfifo(path)  # whoever opens it waits until somebody writes in it
+    pipeline = open_pipeline()
+
+    pipeline.start_processing(path)
+
+    end = window.end_of(path)
+    assert end.error == "This is not a file, but a folder or a device."
+    assert texts(pipeline.process_file(record("Goodbye."))) == ["Goodbye."]
+    with pytest.raises(OSError, match="not a regular file"):
+        pipeline.job_dir(path)
+
+
 def test_whoever_waits_for_a_file_gets_its_text_or_its_error(
     open_pipeline: Open, record: Record
 ) -> None:

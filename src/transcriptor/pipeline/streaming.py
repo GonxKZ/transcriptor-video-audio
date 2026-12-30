@@ -7,6 +7,7 @@ one after another. The window only gives orders and listens, so it never waits.
 
 import errno
 import logging
+import shutil
 import tempfile
 import threading
 import time
@@ -371,6 +372,10 @@ class StreamingPipeline:
         except FileNotFoundError as error:
             raise ProcessingError(
                 "The file does not exist. It may have been moved, renamed or deleted."
+            ) from error
+        except shutil.SpecialFileError as error:
+            raise ProcessingError(
+                "This is not a file, but a folder or a device."
             ) from error
         except OSError as error:
             raise ProcessingError(

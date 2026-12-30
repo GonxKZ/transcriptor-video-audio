@@ -9,6 +9,7 @@ import json
 import os
 import re
 import shutil
+import stat
 from collections.abc import Collection, Iterator
 from contextlib import suppress
 from pathlib import Path
@@ -32,6 +33,9 @@ def fingerprint(source: str, settings: AppSettings) -> str:
     It changes with the file and with what changes its text. Reading a film whole takes
     minutes, so this looks at its size, its date and some pieces along it.
     """
+    if not stat.S_ISREG(os.stat(source).st_mode):
+        # Whoever opens a pipe waits until somebody writes in it
+        raise shutil.SpecialFileError(f"{source} is not a regular file")
     with open(source, "rb") as file:
         status = os.fstat(file.fileno())
         everything = (
