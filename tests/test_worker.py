@@ -3,7 +3,6 @@
 import inspect
 import threading
 from collections.abc import Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +20,14 @@ from transcriptor.transcription.worker import (
 )
 from transcriptor.utils.config import AppSettings
 
-from .fakes.engine import Diary, FakeEngine, FakeFactory, extract, tell_what_is_loaded
+from .fakes.engine import (
+    Diary,
+    FakeEngine,
+    FakeFactory,
+    NewSettings,
+    extract,
+    tell_what_is_loaded,
+)
 from .fakes.engine_hub import serve_hub
 
 
@@ -79,11 +85,7 @@ def test_the_process_finds_no_network_in_the_tests(
     assert hub.requests == []
 
 
-@dataclass
-class NewSettings(AppSettings):
-    """The settings when they can also say how to calculate."""
-
-    compute_type: str = "int8"
+INT8 = NewSettings(model_size="tiny", backend="cpu", compute_type="int8")
 
 
 @pytest.mark.parametrize(
@@ -91,7 +93,7 @@ class NewSettings(AppSettings):
     [
         (AppSettings(model_size="tiny"), 0, Device("cpu"), "auto", 0),
         (AppSettings(model_size="tiny"), 1, Device("cuda"), "auto", 0),
-        (NewSettings(model_size="tiny", backend="cpu"), 1, Device("cpu"), "int8", 0),
+        (INT8, 1, Device("cpu"), "int8", 0),
         # Whoever asks for a card has to know that nobody has used it
         (AppSettings(model_size="tiny", backend="cuda:0"), 0, Device("cpu"), "auto", 1),
     ],

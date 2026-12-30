@@ -9,6 +9,7 @@ obeyed only the first time:
     WAIT           stay here, as in a long calculation, until somebody ends the process
     BREAK          end the process
     FAIL           raise an error that nobody expects
+    LOSE THE CARD  go on with the processor
 
     NO AUDIO       at the start of a file: it cannot be extracted
     BROKEN AUDIO   at the start of a file: extracting it ends the process
@@ -75,6 +76,13 @@ class Diary:
 
 
 @dataclass
+class NewSettings(AppSettings):
+    """The settings when they can also say how to calculate."""
+
+    compute_type: str = "auto"
+
+
+@dataclass
 class FakeEngine:
     """Reads the text that the fake extraction has put in the WAV."""
 
@@ -107,7 +115,7 @@ class FakeEngine:
     def _speak(self, lines: list[str], start: int) -> Iterator[Sentence]:
         for second, line in enumerate(lines[start:], start):
             time.sleep(self.pace)
-            if line in {"WAIT", "BREAK", "FAIL"}:
+            if line in {"WAIT", "BREAK", "FAIL", "LOSE THE CARD"}:
                 self._obey(line)
             else:
                 self.diary.last.write_text(line)
@@ -125,7 +133,10 @@ class FakeEngine:
             self.diary.wait()
         if order == "BREAK":
             os._exit(3)
-        raise RuntimeError("the calculation has no solution")
+        if order == "FAIL":
+            raise RuntimeError("the calculation has no solution")
+        self.device = "cpu"
+        self.warnings.append("The card has failed.")
 
 
 @dataclass(frozen=True)
@@ -135,6 +146,7 @@ class FakeFactory:
     diary: Diary
     stays: str = ""  # "downloading" or "loading", and only the first time
     fails: bool = False  # as if there was no network, and only the first time
+    device: str = "cpu"
     warnings: tuple[str, ...] = ()
     pace: float = 0.0  # seconds for each sentence
 
@@ -149,7 +161,8 @@ class FakeFactory:
         if self.fails and self.diary.is_first("no network"):
             raise EngineError(f"The model {model} could not be downloaded.")
         self.diary.write(f"load {model}")
-        return FakeEngine(model, "cpu", [*self.warnings], self.diary, self.pace)
+        warnings = [*self.warnings]
+        return FakeEngine(model, self.device, warnings, self.diary, self.pace)
 
 
 def tell_what_is_loaded(settings: AppSettings, report: Report) -> Engine:

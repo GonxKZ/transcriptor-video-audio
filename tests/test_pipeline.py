@@ -29,7 +29,14 @@ from transcriptor.pipeline.streaming import (
 from transcriptor.transcription import Sentence
 from transcriptor.utils.config import AppSettings
 
-from .fakes.engine import Diary, FakeFactory, extract, no_audio, two_tracks
+from .fakes.engine import (
+    Diary,
+    FakeFactory,
+    NewSettings,
+    extract,
+    no_audio,
+    two_tracks,
+)
 
 SETTINGS = AppSettings(
     model_size="tiny", normalize_loudness=False, use_word_alignment=False
@@ -509,6 +516,7 @@ def test_each_failure_has_its_words_and_the_next_file_goes_on(
         # And in a second time it goes on, if what was wrong is not in the file
         if path.endswith(("3.mp4", "5.mp4", "6.mp4")):
             pipeline.process_file(path)
+    assert pipeline.unfinished() == []
 
 
 NOT_ON_WINDOWS = pytest.mark.skipif(
@@ -534,6 +542,48 @@ def test_what_is_not_a_file_does_not_stop_the_queue(
     assert texts(pipeline.process_file(record("Goodbye."))) == ["Goodbye."]
     with pytest.raises(OSError, match="not a regular file"):
         pipeline.job_dir(path)
+
+
+def test_a_file_can_be_asked_for_again_as_soon_as_it_fails(
+    open_pipeline: Open, window: Window, record: Record, diary: Diary
+) -> None:
+    def ask_again(state: ProcessingState) -> None:
+        window.hear(state)
+        if state.status == "failed":
+            pipeline.start_processing(state.file_path)
+
+    pipeline = open_pipeline()
+    pipeline.set_progress_callback(ask_again)
+    path = record("FAIL", "Good morning.")
+
+    pipeline.start_processing(path)
+
+    end = window.wait_for(path, "completed", stage=EXPORT)
+    assert texts(end.result) == ["Good morning."]
+    # Nobody knows how the engine that failed was left, so there is another one
+    assert diary.read().count("load tiny") == 2
+
+
+def test_says_that_the_card_has_failed_halfway(
+    open_pipeline: Open, window: Window, record: Record
+) -> None:
+    pipeline = open_pipeline(device="cuda")
+    path = record("Good morning.", "LOSE THE CARD", "Goodbye.")
+
+    pipeline.start_processing(path)
+
+    end = window.end_of(path)
+    assert texts(end.result) == ["Good morning.", "Goodbye."]
+    heard = [state.details or {} for state in window.of(path)]
+    devices = [details["device"] for details in heard if "device" in details]
+    # Before the first sentence, after each one and at the end
+    assert devices == ["cuda", "cuda", "cuda", "cpu"]
+    assert heard[-1]["warnings"] == ["The card has failed."]
+    # And the same another day
+    pipeline.stop_workers()
+    window.states.clear()
+    open_pipeline().start_processing(path)
+    assert window.end_of(path).details == end.details
 
 
 def test_whoever_waits_for_a_file_gets_its_text_or_its_error(
@@ -688,6 +738,27 @@ def test_a_file_that_waits_can_be_cancelled(
     assert window.end_of(second).status == "cancelled"
     assert pipeline.unfinished() == []  # the first one is not halfway: it goes on
     assert len(multiprocessing.active_children()) == 1
+
+
+def test_a_file_can_be_cancelled_between_the_two_queues(
+    open_pipeline: Open, window: Window, record: Record, diary: Diary
+) -> None:
+    def cancel_at_once(state: ProcessingState) -> None:
+        window.hear(state)
+        if state.file_path == second and state.status == "pending":
+            pipeline.cancel(second)
+
+    pipeline = open_pipeline()
+    pipeline.set_progress_callback(cancel_at_once)
+    first = record("Good morning.", "WAIT", name="first.mp4")
+    second = record("Goodbye.", name="second.mp4")
+    pipeline.start_processing(first)
+    wait_until(diary.beat.exists)
+
+    pipeline.start_processing(second)
+
+    # Without waiting for the first one, which never ends
+    assert window.end_of(second).status == "cancelled"
 
 
 def test_cancelling_the_audio_leaves_the_journal_to_the_engine(
@@ -941,6 +1012,25 @@ def test_new_settings_are_for_the_next_job(
         "load base",
         "transcribe in es from 0 with beam 1",
     ]
+    # Its text is kept with the settings that made it
+    pipeline.process_file(second)
+    assert len(diary.read()) == 4
+
+
+@pytest.mark.parametrize("change", [{"backend": "cpu"}, {"compute_type": "int8"}])
+def test_another_device_or_calculation_needs_another_engine(
+    change: dict[str, str], open_pipeline: Open, record: Record, diary: Diary
+) -> None:
+    settings = NewSettings(
+        model_size="tiny", normalize_loudness=False, use_word_alignment=False
+    )
+    pipeline = open_pipeline(settings)
+    pipeline.process_file(record("One.", name="1.mp4"))
+
+    pipeline.set_settings(replace(settings, **change))
+    pipeline.process_file(record("Two.", name="2.mp4"))
+
+    assert diary.read().count("load tiny") == 2
 
 
 def test_the_engine_stays_for_the_next_file_and_then_leaves(
