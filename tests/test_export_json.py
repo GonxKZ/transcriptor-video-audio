@@ -78,6 +78,15 @@ def test_finds_the_audio_when_both_move_together(tmp_path: Path) -> None:
     assert load_json(after / "charla.json").source == after / "charla.mp4"
 
 
+def test_finds_the_audio_of_a_file_that_is_opened_from_its_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    export(Transcript([], source=tmp_path / "charla.mp4"), "charla.json", "json")
+
+    assert load_json("charla.json").source == tmp_path / "charla.mp4"
+
+
 def test_says_where_the_audio_is_only_if_it_is_in_another_folder(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

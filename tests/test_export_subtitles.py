@@ -211,10 +211,26 @@ def test_srt_shortens_a_name_that_takes_more_than_a_line() -> None:
             "Hoy nos acompaña Marta, que lleva desde 2014 haciendo pan.",
             "Hoy nos acompaña Marta,\nque lleva desde 2014 haciendo pan.",
         ),
+        # A closing quote or bracket is one too
+        (
+            "Contestó «ahora voy» y se quedó sentado en la silla de siempre",
+            "Contestó «ahora voy»\ny se quedó sentado en la silla de siempre",
+        ),
+        (
+            "Contestó (a su manera) y se quedó sentado en la silla de siempre",
+            "Contestó (a su manera)\ny se quedó sentado en la silla de siempre",
+        ),
         # Without any, at the closest space
         (
             "Nadie sabe todavía cuándo va a terminar la obra del puente nuevo",
             "Nadie sabe todavía cuándo va a\nterminar la obra del puente nuevo",
+        ),
+        # Each line has 42 characters, without the space that was between them
+        (
+            "Nadie sabe todavía cuándo va a terminar la "
+            "obra del puente nuevo que une los pueblos.",
+            "Nadie sabe todavía cuándo va a terminar la\n"
+            "obra del puente nuevo que une los pueblos.",
         ),
         # A comma at one end would leave a word alone
         (

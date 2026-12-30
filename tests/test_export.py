@@ -143,6 +143,10 @@ not_on_windows = pytest.mark.skipif(on_windows, reason="needs POSIX")
             open_in_another_program,
             marks=pytest.mark.skipif(not on_windows, reason="only Windows minds"),
         ),
+        # Some disks only say at the end that there is no room
+        pytest.param(fail("fsync", errno.ENOSPC), id="no_room_at_the_end"),
+        # Without them, a private text would be open to more people
+        pytest.param(fail("chmod", errno.EPERM), id="no_way_to_copy_the_permissions"),
     ],
 )
 def test_a_failure_keeps_the_file_that_was_there(
@@ -202,6 +206,25 @@ def test_a_file_keeps_its_permissions_and_a_new_one_has_the_usual(
 
     assert private.stat().st_mode & 0o777 == 0o600
     assert new.stat().st_mode == usual.stat().st_mode
+
+
+@not_on_windows
+def test_a_private_text_is_never_open_to_others(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = tmp_path / "charla.txt"
+    path.touch(0o600)
+    chmod = os.chmod
+    written: list[int] = []
+
+    def watch(draft: Path, mode: int) -> None:
+        written.append(draft.stat().st_size)
+        chmod(draft, mode)
+
+    monkeypatch.setattr(os, "chmod", watch)
+    export(Transcript([Segment(0, 1, "Buenos días. " * 10**5)]), path, "txt")
+
+    assert written == [0]
 
 
 @not_on_windows

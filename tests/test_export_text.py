@@ -35,6 +35,13 @@ def test_no_text_breaks_the_table(texts: list[str]) -> None:
     assert all(row.keys() == {"start", "end", "text"} for row in rows)
 
 
+def test_no_control_character_is_written() -> None:
+    transcript = Transcript([Segment(0, 1, "a\0b\x1b[31mc")])
+
+    assert to_tsv(transcript) == "start\tend\ttext\n0\t1000\tab[31mc\n"
+    assert to_txt(transcript) == "ab[31mc\n"
+
+
 def test_text_has_a_paragraph_for_each_change_of_speaker() -> None:
     transcript = Transcript(
         [
