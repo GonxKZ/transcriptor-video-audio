@@ -1,1 +1,1 @@
-"""Settings and folders of the user."""
+"""Settings, folders and log of the application."""
