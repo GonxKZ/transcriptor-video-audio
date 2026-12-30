@@ -46,17 +46,40 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
-      # PyPI does not know the torch 2.8.0+cpu of the lock, and pip-audit would skip it
-      - name: Look for published advisories
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
+      # pip-audit finds nothing wrong in an empty list, so grep fails if there are no
+      # packages. When there are, it writes how many
+      - name: Look for published advisories in what everybody installs
         run: |
-          uv export --locked --all-groups --no-emit-project --no-hashes --quiet |
-            sed 's/+cpu//' > "$RUNNER_TEMP/requirements.txt"
+          uv export --locked --no-dev --no-emit-project --no-hashes --quiet \
+            > "$RUNNER_TEMP/normal.txt"
+          grep --count == "$RUNNER_TEMP/normal.txt"
+          uv run --locked --only-group security pip-audit --strict \
+            --no-deps --disable-pip --requirement "$RUNNER_TEMP/normal.txt"
+      # A date is compared as text: written in any other way, it would never come.
+      # grep ends with 1 if every line is right, and with 2 if it cannot read the file
+      - name: Check the dates of the advisories that are accepted
+        run: |
+          status=0
+          grep --invert-match --extended-regexp \
+            '^(#.*|[^ ]+ +[0-9]{4}-[0-9]{2}-[0-9]{2} .*)?$' \
+            .github/accepted-advisories.txt || status=$?
+          if [ "$status" -eq 0 ]; then
+            echo "These lines need a date such as 2027-03-31"
+          fi
+          test "$status" -eq 1
+      # PyPI does not know the torch 2.8.0+cpu of the lock, and pip-audit would skip it
+      - name: Look for published advisories in the extras and in the tools
+        run: |
+          uv export --locked --all-extras --all-groups --no-emit-project --no-hashes \
+            --quiet | sed 's/+cpu//' > "$RUNNER_TEMP/everything.txt"
+          grep --count == "$RUNNER_TEMP/everything.txt"
           today="$(date +%F)"
           awk -v today="$today" \
             '/^[A-Z]/ && $2 >= today { print "--ignore-vuln", $1 }' \
             .github/accepted-advisories.txt |
             xargs uv run --locked --only-group security pip-audit --strict \
-              --no-deps --disable-pip --requirement "$RUNNER_TEMP/requirements.txt"
+              --no-deps --disable-pip --requirement "$RUNNER_TEMP/everything.txt"
 
   licences:
     name: Licences (${{ matrix.os }})
@@ -75,8 +98,19 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
+          # The libraries of NVIDIA would take a quarter of what GitHub keeps
+          enable-cache: false
       - name: Look for licences that nobody has accepted
         run: uv run --locked --all-extras --all-groups python tools/licences.py
+      # No other job installs pyannote.audio, and the test is skipped without it. On
+      # Linux, pytest-qt would need the libraries of Qt
+      - name: Check that pyannote.audio does not report how it is used
+        if: runner.os == 'Windows'
+        run: |
+          uv run --locked --all-extras --all-groups \
+            pytest tests/test_telemetry.py::test_pyannote_loads_with_its_reports_off |
+            tee "$RUNNER_TEMP/pyannote.txt"
+          grep "1 passed" "$RUNNER_TEMP/pyannote.txt"
 
   workflows:
     name: Workflows
@@ -90,6 +124,7 @@ jobs:
         with:
           version: ${{ env.UV_VERSION }}
           python-version: "3.12"
+          save-cache: ${{ github.ref == 'refs/heads/main' }}
       - run: uv run --locked --only-group security zizmor .github
         env:
           GH_TOKEN: ${{ github.token }}

@@ -1,0 +1,74 @@
+[
+ {
+  "start": 1.0,
+  "end": 2.842,
+  "speaker": "A",
+  "text": "Buenas tardes y bienvenida al programa."
+ },
+ {
+  "start": 3.642,
+  "end": 5.321,
+  "speaker": "B",
+  "text": "Muchas gracias por invitarme."
+ },
+ {
+  "start": 6.121,
+  "end": 8.794,
+  "speaker": "A",
+  "text": "¿Empezó a trabajar en 1998?"
+ },
+ {
+  "start": 9.594,
+  "end": 9.971,
+  "speaker": "B",
+  "text": "Sí."
+ },
+ {
+  "start": 10.771,
+  "end": 12.565,
+  "speaker": "A",
+  "text": "¿Y cuánto creció la empresa el año pasado?"
+ },
+ {
+  "start": 13.365,
+  "end": 17.336,
+  "speaker": "B",
+  "text": "Creció un 25 % y vendimos 1500 unidades."
+ },
+ {
+  "start": 18.136,
+  "end": 19.046,
+  "speaker": "A",
+  "text": "¿Volvería a hacerlo?"
+ },
+ {
+  "start": 19.846,
+  "end": 20.068,
+  "speaker": "B",
+  "text": "No."
+ },
+ {
+  "start": 20.868,
+  "end": 21.125,
+  "speaker": "A",
+  "text": "Vaya."
+ },
+ {
+  "start": 21.925,
+  "end": 24.884,
+  "speaker": "B",
+  "text": "Es que perdimos 3 millones de euros en 2 meses."
+ },
+ {
+  "start": 25.684,
+  "end": 26.834,
+  "speaker": "A",
+  "text": "Gracias por su sinceridad."
+ },
+ {
+  "start": 27.634,
+  "end": 28.204,
+  "speaker": "B",
+  "text": "A usted."
+ }
+]

@@ -1,0 +1,31 @@
+{
+  "schema_version": 1,
+  "diagram_type": "lifecycle",
+  "meta": {"title": "Los estados de un archivo", "quality_profile": "showcase", "viewBox": [860, 630], "legend": {"mode": "hidden"}},
+  "lanes": [
+    {"id": "main", "label": "Camino normal"},
+    {"id": "waiting", "label": "Parada"},
+    {"id": "terminal", "label": "Finales sin texto"}
+  ],
+  "states": [
+    {"id": "pending", "type": "start", "label": "pending", "sublabel": "espera su turno", "lane": "main", "col": 1},
+    {"id": "running", "type": "active", "label": "running", "sublabel": "extrae y transcribe", "lane": "main", "col": 2},
+    {"id": "completed", "type": "success", "label": "completed", "sublabel": "texto listo", "lane": "main", "col": 4},
+    {"id": "paused", "type": "waiting", "label": "paused", "sublabel": "hasta que alguien siga", "lane": "waiting", "col": 0},
+    {"id": "cancelled", "type": "failure", "label": "cancelled", "sublabel": "alguien lo ha pedido", "lane": "terminal", "col": 0},
+    {"id": "failed", "type": "failure", "label": "failed", "sublabel": "dice qué ha pasado", "lane": "terminal", "col": 2}
+  ],
+  "transitions": [
+    {"id": "start", "from": "pending", "to": "running"},
+    {"id": "done", "from": "running", "to": "completed", "variant": "emphasis", "fromSide": "right", "toSide": "left", "route": "straight"},
+    {"id": "already-done", "from": "pending", "to": "completed", "fromSide": "top", "toSide": "top", "via": [[248, 90], [710, 90]]},
+    {"id": "pause", "from": "running", "to": "paused", "fromSide": "bottom", "toSide": "top"},
+    {"id": "resume", "from": "paused", "to": "running", "fromSide": "top", "toSide": "bottom"},
+    {"id": "pause-waiting", "from": "pending", "to": "paused", "fromSide": "bottom", "toSide": "left", "via": [[248, 307]]},
+    {"id": "cancel-waiting", "from": "pending", "to": "cancelled", "fromSide": "bottom", "toSide": "left", "via": [[248, 479]]},
+    {"id": "cancel-paused", "from": "paused", "to": "cancelled", "fromSide": "bottom", "toSide": "top", "route": "straight"},
+    {"id": "cancel", "from": "running", "to": "cancelled", "fromSide": "right", "toSide": "right", "via": [[518, 157], [518, 479]]},
+    {"id": "fail", "from": "running", "to": "failed", "fromSide": "right", "toSide": "left", "via": [[582, 157], [582, 479]]},
+    {"id": "fail-waiting", "from": "pending", "to": "failed", "fromSide": "bottom", "toSide": "bottom", "via": [[248, 536], [710, 536]]}
+  ]
+}
