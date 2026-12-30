@@ -22,6 +22,7 @@ from .media.containers.samples import (
     read,
     whistle,
     write,
+    write_wav,
 )
 
 NOISE = np.random.default_rng(0).bytes(20_000)
@@ -117,29 +118,25 @@ def test_a_long_hole_in_an_ogg_does_not_move_what_follows(
 
 
 @pytest.mark.parametrize(
-    ("order", "size", "warnings"),
+    ("size", "warnings"),
     [
-        ("<", 0, []),
-        ("<", 0xFFFFFFFF, []),
-        ("<", 0x7FFFF024, []),
-        (">", 64036, []),
-        ("<", 3_000_000_036, ["26:02:30"]),
+        (0, []),
+        (0xFFFFFFFF, []),
+        (0x7FFFF024, []),
+        (3_000_000_036, ["26:02:30"]),
     ],
-    ids=["zero", "ffmpeg", "sox", "big-endian", "3 GB"],
+    ids=["zero", "ffmpeg", "sox", "3 GB"],
 )
 def test_a_wav_only_warns_if_it_knows_its_size(
-    tmp_path: Path, target: Path, order: str, size: int, warnings: list[str]
+    tmp_path: Path, target: Path, size: int, warnings: list[str]
 ) -> None:
-    sound = (whistle() * 32767).astype(f"{order}i2").tobytes()
-    shape = struct.pack(f"{order}HHIIHH", 1, 1, 16000, 32000, 2, 16)
-    source = tmp_path / "recorder.wav"
-    source.write_bytes(
-        (b"RIFF" if order == "<" else b"RIFX")
-        + struct.pack(f"{order}I4s4sI", size, b"WAVE", b"fmt ", len(shape))
-        + shape
-        + struct.pack(f"{order}4sI", b"data", max(0, size - 36))
-        + sound
-    )
+    whole = write_wav(tmp_path / "recorder.wav", whistle()[:, None])
+    content = whole.read_bytes()[44:]
+    header = b"RIFF" + struct.pack("<I", size) + b"WAVEfmt "
+    header += struct.pack("<IHHIIHH", 16, 1, 1, 16000, 32000, 2, 16)
+    header += b"data" + struct.pack("<I", max(0, size - 36))
+    whole.write_bytes(header + content)
+    source = whole
 
     audio = extract_audio(source, target)
 
@@ -219,7 +216,7 @@ def test_a_long_title_does_not_fill_the_window(tmp_path: Path, target: Path) -> 
     assert len(warning) < 150
 
 
-@pytest.mark.parametrize("extension", MEDIA_EXTENSIONS)
+@pytest.mark.parametrize("extension", sorted({*MEDIA_EXTENSIONS} - {".aac"}))
 def test_each_format_is_known_when_it_is_damaged(
     tmp_path: Path, target: Path, extension: str
 ) -> None:

@@ -266,6 +266,7 @@ def _decode(
     # The seconds that sound, and the bytes that can and cannot be decoded
     heard, right, wrong = 0.0, 0, 0
     place = -1
+    after: int | None = None
     while place < reader.tell():
         place = reader.tell()
         try:
@@ -278,7 +279,12 @@ def _decode(
                     continue
                 right += packet.size
                 for frame in frames:
-                    heard += frame.samples / frame.sample_rate
+                    # When a packet holds two sounds, only the first one has a time
+                    frame.pts = after if frame.pts is None else frame.pts
+                    seconds = frame.samples / frame.sample_rate
+                    if frame.pts is not None and frame.time_base:
+                        after = frame.pts + round(seconds / frame.time_base)
+                    heard += seconds
                     yield frame
             break
         except FFmpegError as error:

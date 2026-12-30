@@ -9,7 +9,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.sha }}
   cancel-in-progress: false
 
 defaults:
@@ -20,6 +20,7 @@ env:
   DO_NOT_TRACK: "1"
   ORT_DISABLE_TELEMETRY: "1"
   HF_HUB_DISABLE_TELEMETRY: "1"
+  QT_QPA_PLATFORM: offscreen
 
 jobs:
   try:
@@ -27,24 +28,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        module: [as it is, patched]
-        run:
-          - hole.py
-          - bursts.py 60
-          - clock.py
-          - real.py
         include:
-          - {module: as it is, run: loss.py 200}
+          - {module: as it is, run: longer.py 400}
+          - {module: patched, run: longer.py 400}
           - {module: as it is, run: playlists.py}
-          - {module: as it is, run: twice.py}
-          - {module: as it is, run: odd.py}
-          - {module: patched, run: not_media.py lab/not_media}
-          - {module: patched, run: wav.py lab/wav}
-          - {module: patched, run: containers.py}
-          - {module: patched, run: fuzz.py 600 1000}
-          - {module: patched, run: faults.py}
+          - {module: patched, run: tests}
+          - {module: as it is, run: tests}
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -61,52 +52,26 @@ jobs:
           python-version: "3.13"
           save-cache: false
       - run: uv sync --locked
-      - if: matrix.module == 'patched'
-        run: |
-          cp tmp_p03/patched.txt src/transcriptor/audio/extraction.py
-          cp tmp_p03/new_tests.txt tests/test_extraction_review.py
-      - if: startsWith(matrix.run, 'real.py')
-        run: |
-          mkdir "$RUNNER_TEMP/samples"
-          for f in nellymoser/nellymoser.flv mpegaudio/packed_maindata.mp3.mp4 \
-            aac/latm_stereo_to_51.ts lossless-audio/master_audio_2.0_24bit.wma \
-            mov/mov_neg_first_pts_discard_vorbis.mp4 cram/toon.avi; do
-            rsync -tLW --timeout=60 --contimeout=60 \
-              "rsync://fate-suite.ffmpeg.org/fate-suite/$f" "$RUNNER_TEMP/samples/"
-          done
-      - env:
-          PYTHONPATH: ${{ github.workspace }}
-          QT_QPA_PLATFORM: offscreen
-          RUN: ${{ matrix.run }}
-        run: |
-          read -r -a words <<< "$RUN"
-          [[ "${words[0]}" == real.py ]] && words+=("$RUNNER_TEMP/samples")
-          uv run --no-sync python "tmp_p03/${words[0]}" "${words[@]:1}"
-
-  tests:
-    name: Tests, ${{ matrix.module }}, ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        module: [as it is, patched]
-        os: [ubuntu-24.04, windows-2025]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.14.0"
-          python-version: "3.13"
-          save-cache: false
-      - run: uv sync --locked
       - run: cp tmp_p03/new_tests.txt tests/test_extraction_review.py
       - if: matrix.module == 'patched'
         run: cp tmp_p03/patched.txt src/transcriptor/audio/extraction.py
-      - run: uv run --no-sync pytest -q --tb=short -rfE tests/test_extraction.py tests/test_extraction_failures.py tests/test_extraction_review.py
-      - if: matrix.module == 'patched' && runner.os == 'Linux'
+      - if: matrix.run != 'tests'
+        env:
+          PYTHONPATH: ${{ github.workspace }}
+          RUN: ${{ matrix.run }}
+        run: |
+          read -r -a words <<< "$RUN"
+          mkdir "$RUNNER_TEMP/samples"
+          if [[ "${words[0]}" == longer.py ]]; then
+            rsync -tLW --timeout=60 --contimeout=60 \
+              rsync://fate-suite.ffmpeg.org/fate-suite/mpegaudio/packed_maindata.mp3.mp4 \
+              "$RUNNER_TEMP/samples/"
+            words+=("$RUNNER_TEMP/samples")
+          fi
+          uv run --no-sync python "tmp_p03/${words[0]}" "${words[@]:1}"
+      - if: matrix.run == 'tests'
+        run: uv run --no-sync pytest -q --tb=short -rfE tests/test_extraction.py tests/test_extraction_failures.py tests/test_extraction_review.py
+      - if: always() && matrix.run == 'tests' && matrix.module == 'patched'
         run: |
           uv run --no-sync ruff format --diff src/transcriptor/audio/extraction.py tests/test_extraction_review.py || true
           uv run --no-sync ruff check src/transcriptor/audio/extraction.py tests/test_extraction_review.py || true

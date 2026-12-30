@@ -24,7 +24,7 @@ def external(mov, p):
     alias = bytes(10) + b"\4disk" + bytes(23) + bytes(12) + b"\x0asecret.wav" + bytes(53) + bytes(16) + struct.pack(">HH", 1, 1) + bytes(16)
     alias += struct.pack(">HH", 0, 0) + struct.pack(">HH", 2, len(full)) + even(full) + struct.pack(">HH", 0xffff, 0)
     alias = alias.ljust(200, b"\0")
-    i = mov.index(b"alis"); start = i - 4; size = struct.unpack(">I", mov[start:i])[0]
+    i = mov.index(b"alis", mov.index(b"dref")); start = i - 4; size = struct.unpack(">I", mov[start:i])[0]
     record = struct.pack(">I4sI", 12 + len(alias), b"alis", 0) + alias
     out = bytearray(mov[:start] + record + mov[start+size:]); grew = len(record) - size
     for name in (b"dref", b"dinf", b"minf", b"mdia", b"trak", b"moov"):
