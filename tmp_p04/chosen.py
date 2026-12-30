@@ -79,6 +79,36 @@ ELSEWHERE = {
         'os.environ.get("HF_TOKEN", "")',
         "tests/test_logs.py",
     ),
+    "an endless line keeps its beginning": (
+        "src/transcriptor/utils/logs.py",
+        "rest[-LONGEST:]",
+        "rest",
+        "tests/test_logs.py",
+    ),
+    "nothing is said of a thread that leaves": (
+        "src/transcriptor/utils/logs.py",
+        "            hooks[1](args)\n",
+        "            pass\n",
+        "tests/test_logs.py",
+    ),
+    "the draft stays in the memory of Python": (
+        "src/transcriptor/utils/config.py",
+        "                file.flush()\n",
+        "",
+        "tests/test_config.py",
+    ),
+    "the draft stays in the memory of Linux": (
+        "src/transcriptor/utils/config.py",
+        "                os.fsync(file.fileno())\n",
+        "",
+        "tests/test_config.py",
+    ),
+    "a dialog over a window that is closed": (
+        "src/transcriptor/ui/error_dialog.py",
+        "self.window if self.window and self.window.isVisible() else None",
+        "self.window",
+        "tests/test_main.py::test_ends_after_showing_what_failed_while_it_was_closing",
+    ),
 }
 ABOUT_THE_LOG = ["tests/test_logs.py", "tests/test_error_dialog.py"]
 TEXTS = (
@@ -141,9 +171,6 @@ def main() -> None:
             outcome.setdefault(fault, []).append("-" if result[0] == 0 else "noticed")
             (root / module).write_text(right_code, "utf-8")
 
-    print("== Everything as it is now")
-    files = ["config", "logs", "settings_dialog", "error_dialog"]
-    print(summary(run(new, *(f"tests/test_{each}.py" for each in files))))
 
     print(f"\n{'':42} {'old tests':10} new tests")
     for fault, (before, after) in outcome.items():

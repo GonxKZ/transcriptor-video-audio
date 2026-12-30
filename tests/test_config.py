@@ -1,6 +1,7 @@
 """Saving the settings of the application and reading them again."""
 
 import json
+import os
 import re
 import subprocess
 import sys
@@ -260,6 +261,28 @@ def test_a_full_disk_leaves_the_old_settings_whole() -> None:
     [message] = told
     assert "settings" in message
     assert "[Errno 28]" in message
+
+
+def test_the_disk_has_the_new_settings_before_the_old_ones_go(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Otherwise, a power cut could leave an empty file in their place."""
+    config = ConfigManager()
+    assert config.save_settings()
+    before = settings_file().read_bytes()
+    draft = settings_file().with_name("settings.json.tmp")
+    in_the_disk: list[tuple[bytes, bytes]] = []
+    write_to_the_disk = os.fsync
+
+    def note(file: int) -> None:
+        write_to_the_disk(file)
+        in_the_disk.append((draft.read_bytes(), settings_file().read_bytes()))
+
+    monkeypatch.setattr(os, "fsync", note)
+    config.settings.theme = "dark"
+    assert config.save_settings()
+
+    assert in_the_disk == [(settings_file().read_bytes(), before)]
 
 
 def link(path: Path, target: Path) -> None:

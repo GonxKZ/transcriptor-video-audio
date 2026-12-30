@@ -23,8 +23,9 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - chosen.py
-          - every_piece.py utils/config.py 0 2
+          - tmp_p04/chosen.py
+          - tmp_p04/order.py
+          - -m pytest
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -44,7 +45,7 @@ jobs:
           python-version: "3.13"
           save-cache: false
       - run: uv sync --locked
-      - run: uv run python tmp_p04/${{ matrix.run }}
+      - run: uv run python ${{ matrix.run }}
 
   types:
     name: Format, lint and types

@@ -324,9 +324,12 @@ def test_two_errors_without_a_line_of_python_are_two_errors(told: Told) -> None:
     assert written().count("stop()") == 2
 
 
+@pytest.mark.parametrize("run", [in_this_thread, in_another_thread])
 @pytest.mark.parametrize("stop", [KeyboardInterrupt, SystemExit])
 def test_leaving_the_program_is_not_an_error(
-    stop: type[BaseException], monkeypatch: pytest.MonkeyPatch
+    stop: type[BaseException],
+    run: Callable[[Callable[[], None]], None],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     passed_on: list[type[BaseException]] = []
     told: list[str] = []
@@ -334,13 +337,17 @@ def test_leaving_the_program_is_not_an_error(
     def usual_hook(kind: type[BaseException], *_: object) -> None:
         passed_on.append(kind)
 
+    def usual_hook_of_threads(args: threading.ExceptHookArgs) -> None:
+        passed_on.append(args.exc_type)
+
     monkeypatch.setattr(sys, "excepthook", usual_hook)
+    monkeypatch.setattr(threading, "excepthook", usual_hook_of_threads)
 
     def leave() -> None:
         raise stop
 
     with recording(lambda message, _details, _closed: told.append(message)):
-        in_this_thread(leave)
+        run(leave)
 
     assert passed_on == [stop]
     assert told == []
@@ -457,6 +464,7 @@ def test_a_line_that_never_ends_does_not_leave_half_a_token(
 
     assert "Bearer" not in written()
     assert "a1B2c3" not in written()
+    assert "***" not in written()  # Nor the place where a whole one was
     assert ".... done" in written()
 
 
